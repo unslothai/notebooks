@@ -1172,7 +1172,11 @@ installation_gguf_training_content = update_or_append_pip_install(
 installation_gguf_training_content = installation_gguf_training_content.replace(
     '"datasets==4.3.0"', '"datasets>=4.7.0,<5.0.0"'
 ).rstrip("\n") + "\n" + GGUF_TRAINING_EXTRA + "\n"
+# Kaggle keeps its resident torch, which may predate torchao 0.18.0's ScalingType import.
 installation_gguf_training_kaggle_content = installation_qwen3_8_kaggle_content.replace(
+    '!uv pip install -qqq --no-deps --upgrade "torchao>=0.16.0"',
+    build_vllm_torchao_spec_block() + '\n!uv pip install -qqq --no-deps --upgrade "{_torchao}"',
+).replace(
     "!uv pip install -qqq transformers==5.15.1",
     "!uv pip install -qqq transformers==5.18.0",
 ).replace(
@@ -1184,6 +1188,7 @@ installation_gguf_training_kaggle_content = installation_qwen3_8_kaggle_content.
 for _block in (installation_gguf_training_content, installation_gguf_training_kaggle_content):
     assert "transformers==5.18.0" in _block and "trl==1.15.0" in _block, _block
     assert '"datasets>=4.7.0,<5.0.0"' in _block and '"gguf>=0.17.0"' in _block, _block
+assert '"{_torchao}"' in installation_gguf_training_kaggle_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
