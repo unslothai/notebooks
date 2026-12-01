@@ -1150,6 +1150,46 @@ assert "transformers==5.24.0" in installation_inkling2_kaggle_content
 assert "trl==1.15.0" in installation_inkling2_kaggle_content
 assert '"datasets>=4.7.0,<5.0.0"' in installation_inkling2_kaggle_content
 
+# GGUF training (`gguf_packed = True`: LoRA on a GGUF whose blocks stay packed).
+# transformers 5.18.0 exactly: it is the first release whose GGUF quantizer can keep
+# the blocks packed, and the newest unsloth_zoo allows (<= 5.18.0). The `gguf`
+# package reads the file. trl 1.15.0 with datasets >= 4.7.0 as in the Inkling 2
+# block; unsloth 2026.11.13 is the first release with `gguf_packed`.
+GGUF_TRAINING_EXTRA = (
+    '!pip install --no-deps --upgrade "unsloth>=2026.11.13" "unsloth_zoo>=2026.11.13"\n'
+    '!pip install "gguf>=0.17.0"'
+)
+installation_gguf_training_content = update_or_append_pip_install(
+    installation_content,
+    "transformers",
+    "!pip install transformers==5.18.0",
+)
+installation_gguf_training_content = update_or_append_pip_install(
+    installation_gguf_training_content,
+    "trl",
+    "!pip install --no-deps trl==1.15.0",
+)
+installation_gguf_training_content = installation_gguf_training_content.replace(
+    '"datasets==4.3.0"', '"datasets>=4.7.0,<5.0.0"'
+).rstrip("\n") + "\n" + GGUF_TRAINING_EXTRA + "\n"
+# Kaggle keeps its resident torch, which may predate torchao 0.18.0's ScalingType import.
+installation_gguf_training_kaggle_content = installation_qwen3_8_kaggle_content.replace(
+    '!uv pip install -qqq --no-deps --upgrade "torchao>=0.16.0"',
+    build_vllm_torchao_spec_block() + '\n!uv pip install -qqq --no-deps --upgrade "{_torchao}"',
+).replace(
+    "!uv pip install -qqq transformers==5.15.1",
+    "!uv pip install -qqq transformers==5.18.0",
+).replace(
+    "!uv pip install -qqq --no-deps trl==0.22.2",
+    "!uv pip install -qqq --no-deps trl==1.15.0",
+).replace(
+    '"datasets==4.3.0"', '"datasets>=4.7.0,<5.0.0"'
+).rstrip("\n") + "\n" + GGUF_TRAINING_EXTRA.replace("!pip install", "!uv pip install -qqq") + "\n"
+for _block in (installation_gguf_training_content, installation_gguf_training_kaggle_content):
+    assert "transformers==5.18.0" in _block and "trl==1.15.0" in _block, _block
+    assert '"datasets>=4.7.0,<5.0.0"' in _block and '"gguf>=0.17.0"' in _block, _block
+assert '"{_torchao}"' in installation_gguf_training_kaggle_content
+
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
 # This notebook is not tied to one architecture: its CONFIGS dict spans Qwen3,
@@ -1825,6 +1865,7 @@ README_TYPE_OVERRIDES = {
     "Deepseek_OCR_2_(3B).ipynb": "Fine Tuning",
     "LFM2.5_(1.2B)-Translation.ipynb": "Translation",
     "DiffusionGemma_(26B-A4B)-Sudoku.ipynb": "Sudoku",
+    "Qwen3.5_(4B)-GGUF_Conversational.ipynb": "GGUF Conversational",
 }
 
 # Per-notebook (Model, Type) overrides that apply ONLY to the AMD Notebooks
@@ -5307,6 +5348,13 @@ def update_notebook_sections(
                                 installation = installation_inkling2_kaggle_content
                             else:
                                 installation = installation_inkling2_content
+
+                        # GGUF training INSTALLATION (any model): `gguf_packed` needs transformers 5.18.0.
+                        if is_path_contains_any(notebook_path.lower(), ["gguf_conversational"]):
+                            if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
+                                installation = installation_gguf_training_kaggle_content
+                            else:
+                                installation = installation_gguf_training_content
 
                         # KNOWLEDGE DISTILLATION INSTALLATION. Must come after
                         # the Qwen3 rules above: the notebook is named for its
