@@ -1146,6 +1146,12 @@ installation_inkling2_kaggle_content = (
     + "\n!uv pip install -qqq --no-deps --force-reinstall " + INKLING2_UNSLOTH_MAIN + "\n"
 )
 assert '"datasets>=4.7.0,<5.0.0"' in installation_inkling2_content
+# DeepSeek-V4.1-Flash on its UD-IQ1_S GGUF (`gguf_packed`): `deepseek_v41` needs transformers 5.24.0, and its GGUF
+# training (unsloth#20544, unsloth-zoo#3053 and the offload fixes after them) is newer than the last release, so
+# the Inkling 2 block (5.24.0, trl 1.15.0, unsloth and unsloth_zoo from main) plus `gguf` to read the file.
+installation_deepseek_v41_gguf_content = (
+    installation_inkling2_content.rstrip("\n") + '\n!pip install "gguf>=0.17.0"\n'
+)
 assert "transformers==5.24.0" in installation_inkling2_kaggle_content
 assert "trl==1.15.0" in installation_inkling2_kaggle_content
 assert '"datasets>=4.7.0,<5.0.0"' in installation_inkling2_kaggle_content
@@ -1757,6 +1763,8 @@ AMD_SKIP_NOTEBOOKS = [
 KAGGLE_SKIP_NOTEBOOKS = [
     "Unsloth_Studio.ipynb",
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
+    # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
+    "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
 ]
 
 # Notebooks that live ONLY under nb/ (not original_template/) but for which we
@@ -5355,6 +5363,10 @@ def update_notebook_sections(
                                 installation = installation_gguf_training_kaggle_content
                             else:
                                 installation = installation_gguf_training_content
+
+                        # DeepSeek-V4.1-Flash GGUF INSTALLATION.
+                        if is_path_contains_any(notebook_path.lower(), [r"deepseek_v4\.1"]):
+                            installation = installation_deepseek_v41_gguf_content
 
                         # KNOWLEDGE DISTILLATION INSTALLATION. Must come after
                         # the Qwen3 rules above: the notebook is named for its
