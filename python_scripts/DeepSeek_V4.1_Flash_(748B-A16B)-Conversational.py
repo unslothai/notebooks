@@ -110,7 +110,7 @@ from unsloth.chat_templates import standardize_sharegpt
 dataset = standardize_sharegpt(dataset)
 
 
-# The GGUF ships DeepSeek-V4.1's chat template; we train in chat mode (no thinking).
+# We use DeepSeek-V4.1's chat template in chat mode (no thinking).
 
 # In[ ]:
 

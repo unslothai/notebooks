@@ -1146,9 +1146,7 @@ installation_inkling2_kaggle_content = (
     + "\n!uv pip install -qqq --no-deps --force-reinstall " + INKLING2_UNSLOTH_MAIN + "\n"
 )
 assert '"datasets>=4.7.0,<5.0.0"' in installation_inkling2_content
-# DeepSeek-V4.1-Flash on its UD-IQ1_S GGUF (`gguf_packed`): `deepseek_v41` needs transformers 5.24.0, and its GGUF
-# training (unsloth#20544, unsloth-zoo#3053 and the offload fixes after them) is newer than the last release, so
-# the Inkling 2 block (5.24.0, trl 1.15.0, unsloth and unsloth_zoo from main) plus `gguf` to read the file.
+# DeepSeek-V4.1-Flash GGUF: `deepseek_v41` GGUF training is only on main (unsloth#20544), so the Inkling 2 block + `gguf`.
 installation_deepseek_v41_gguf_content = (
     installation_inkling2_content.rstrip("\n") + '\n!pip install "gguf>=0.17.0"\n'
 )
