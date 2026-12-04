@@ -51,8 +51,9 @@
 #     except: get_numpy = "numpy"; get_pil = "pillow"
 #     try: import subprocess; is_t4 = "Tesla T4" in str(subprocess.check_output(["nvidia-smi"]))
 #     except: is_t4 = False
+#     get_ipython().system('echo "numba>=0.61.2" > /tmp/unsloth_vllm_overrides.txt # vLLM pins numba==0.61.2 (numpy<2.3), Colab ships a newer numpy')
 #     get_vllm, get_triton = ("vllm==0.11.2", "triton") if is_t4 else ("vllm==0.15.1", "triton")
-#     get_ipython().system('uv pip install -qqq --upgrade          unsloth {get_vllm} {get_numpy} {get_pil} torchvision bitsandbytes xformers')
+#     get_ipython().system('uv pip install -qqq --upgrade --override /tmp/unsloth_vllm_overrides.txt          unsloth {get_vllm} {get_numpy} {get_pil} torchvision bitsandbytes xformers')
 #     get_ipython().system('uv pip install -qqq {get_triton}')
 #     try:
 #         import importlib.metadata as _md; torch_version = tuple(int(p) for p in _md.version("torch").split("+")[0].split(".")[:2])
