@@ -50,7 +50,6 @@
 
 import torch
 
-# About 14.4 GB of 4-bit weights plus training: two 16 GB cards (Kaggle GPU T4 x2) or one 40 GB card (A100).
 total_gb = sum(torch.cuda.get_device_properties(i).total_memory for i in range(torch.cuda.device_count())) / 2**30
 assert total_gb >= 28, (
     f"Inkling-2-Mini in 4-bit needs about 28 GB of GPU memory in total, this machine has {total_gb:.1f} GB. "
@@ -138,7 +137,6 @@ dataset = dataset.map(lambda x: {
 dataset[0]
 
 
-# <a name="Inference"></a>
 # ### Inkling before training
 # 
 # Let's see how the base model answers the first question. Thinking tokens count against `max_new_tokens`.
@@ -207,7 +205,6 @@ def answer_is_correct(completions, answer, **kwargs):
             scores.append(0.0)
     return scores
 
-# quick check before spending GPU time
 _c = [[{"role": "assistant", "content": "72"}], [{"role": "assistant", "content": "about 70"}]]
 print(answer_is_a_number(_c), answer_is_correct(_c, ["72", "72"]))
 
@@ -260,7 +257,6 @@ training_args = GRPOConfig(
 
 
 # @title Show current memory stats
-# Both cards, not just cuda:0 - the model is sharded and the two are not symmetric.
 start_gpu_memory = []
 for i in range(torch.cuda.device_count()):
     props = torch.cuda.get_device_properties(i)
