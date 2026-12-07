@@ -7389,6 +7389,7 @@ MULTI_GPU_MODE = {
     "Muse_Glimmer_(30B)-GRPO.py": ("split", _SPLIT_BIG_4BIT),
     "Muse_Glimmer_(30B)-Multimodal.py": ("split", _SPLIT_BIG_4BIT),
     "Inkling_2_Mini_(26B)-Conversational.py": ("split", _SPLIT_BIG_4BIT),
+    "Inkling_2_Mini_(26B)-GRPO.py": ("split", _SPLIT_BIG_4BIT),
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.py": (
         "split",
         "the 4-bit model is about 75 GB, so every FSDP2 process loading a whole copy needs an 80 GB GPU "
