@@ -1773,6 +1773,7 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb",
 ]
 
 # Notebooks that live ONLY under nb/ (not original_template/) but for which we
@@ -1886,6 +1887,7 @@ README_TYPE_OVERRIDES = {
     "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb": "GGUF Conversational (UD-IQ2_XXS)",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb": "GGUF Conversational (UD-Q2_K_XL)",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "GGUF Conversational (UD-Q3_K_XL)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "GGUF Conversational (UD-Q4_K_XL)",
 }
 
 # Per-notebook (Model, Type) overrides that apply ONLY to the AMD Notebooks
