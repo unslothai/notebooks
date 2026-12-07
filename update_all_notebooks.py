@@ -1193,16 +1193,11 @@ for _block in (installation_gguf_training_content, installation_gguf_training_ka
     assert "transformers==5.18.0" in _block and "trl==1.15.0" in _block, _block
     assert '"datasets>=4.7.0,<5.0.0"' in _block and '"gguf>=0.17.0"' in _block, _block
 assert '"{_torchao}"' in installation_gguf_training_kaggle_content
-# Qwen4-35B-A3B GGUF on a free T4: the offload_layers = "auto" planner sizes its LoRA reserve for dense
-# linears and against host RAM only on main (unsloth-zoo#3314, #3334), so install unsloth and unsloth_zoo from main.
-QWEN4_GGUF_UNSLOTH_MAIN = (
-    '"unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo" '
-    '"unsloth @ git+https://github.com/unslothai/unsloth"'
+# Qwen4-35B-A3B on a T4: offload_layers = "auto" needs the dense-linear LoRA reserve and host RAM sizing of unsloth_zoo 2026.12.3.
+installation_qwen4_gguf_training_content = installation_gguf_training_content.replace(
+    '"unsloth>=2026.11.13" "unsloth_zoo>=2026.11.13"', '"unsloth>=2026.12.4" "unsloth_zoo>=2026.12.3"'
 )
-installation_qwen4_gguf_training_content = (
-    installation_gguf_training_content.rstrip("\n")
-    + "\n!pip install --no-deps --force-reinstall " + QWEN4_GGUF_UNSLOTH_MAIN + "\n"
-)
+assert '"unsloth_zoo>=2026.12.3"' in installation_qwen4_gguf_training_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
