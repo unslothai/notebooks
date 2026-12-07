@@ -1193,6 +1193,16 @@ for _block in (installation_gguf_training_content, installation_gguf_training_ka
     assert "transformers==5.18.0" in _block and "trl==1.15.0" in _block, _block
     assert '"datasets>=4.7.0,<5.0.0"' in _block and '"gguf>=0.17.0"' in _block, _block
 assert '"{_torchao}"' in installation_gguf_training_kaggle_content
+# Qwen4-35B-A3B GGUF on a free T4: the offload_layers = "auto" planner sizes its LoRA reserve for dense
+# linears and against host RAM only on main (unsloth-zoo#3314, #3334), so install unsloth and unsloth_zoo from main.
+QWEN4_GGUF_UNSLOTH_MAIN = (
+    '"unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo" '
+    '"unsloth @ git+https://github.com/unslothai/unsloth"'
+)
+installation_qwen4_gguf_training_content = (
+    installation_gguf_training_content.rstrip("\n")
+    + "\n!pip install --no-deps --force-reinstall " + QWEN4_GGUF_UNSLOTH_MAIN + "\n"
+)
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
@@ -1763,6 +1773,11 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
     # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
     "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
+    # Qwen4-35B-A3B GGUF: verified on Colab T4 and T4 High-RAM only; not yet on Kaggle.
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.ipynb",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb",
 ]
 
 # Notebooks that live ONLY under nb/ (not original_template/) but for which we
@@ -1872,6 +1887,10 @@ README_TYPE_OVERRIDES = {
     "LFM2.5_(1.2B)-Translation.ipynb": "Translation",
     "DiffusionGemma_(26B-A4B)-Sudoku.ipynb": "Sudoku",
     "Qwen3.5_(4B)-GGUF_Conversational.ipynb": "GGUF Conversational",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.ipynb": "GGUF Conversational (UD-IQ1_S)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb": "GGUF Conversational (UD-IQ2_XXS)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb": "GGUF Conversational (UD-Q2_K_XL)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "GGUF Conversational (UD-Q3_K_XL)",
 }
 
 # Per-notebook (Model, Type) overrides that apply ONLY to the AMD Notebooks
@@ -5361,6 +5380,8 @@ def update_notebook_sections(
                                 installation = installation_gguf_training_kaggle_content
                             else:
                                 installation = installation_gguf_training_content
+                            if is_path_contains_any(notebook_path.lower(), ["qwen4"]):
+                                installation = installation_qwen4_gguf_training_content
 
                         # DeepSeek-V4.1-Flash GGUF INSTALLATION.
                         if is_path_contains_any(notebook_path.lower(), [r"deepseek_v4\.1"]):
