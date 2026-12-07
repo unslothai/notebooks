@@ -1775,10 +1775,8 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
     # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
     "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
-    # Qwen4-35B-A3B GGUF: only UD-Q2_K_XL is verified on Kaggle so far; UD-Q3_K_XL peaks near the 29 GB of host RAM a
-    # Kaggle T4 x2 has (28.5 GB on Colab).
-    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.ipynb",
-    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb",
+    # Qwen4-35B-A3B GGUF: UD-IQ1_S, UD-IQ2_XXS and UD-Q2_K_XL are verified on Kaggle; UD-Q3_K_XL peaks near the 29 GB
+    # of host RAM a Kaggle T4 x2 has (28.5 GB on Colab).
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb",
 ]
