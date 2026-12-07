@@ -1193,6 +1193,11 @@ for _block in (installation_gguf_training_content, installation_gguf_training_ka
     assert "transformers==5.18.0" in _block and "trl==1.15.0" in _block, _block
     assert '"datasets>=4.7.0,<5.0.0"' in _block and '"gguf>=0.17.0"' in _block, _block
 assert '"{_torchao}"' in installation_gguf_training_kaggle_content
+# Qwen4-35B-A3B on a T4: offload_layers = "auto" needs the dense-linear LoRA reserve and host RAM sizing of unsloth_zoo 2026.12.3.
+installation_qwen4_gguf_training_content = installation_gguf_training_content.replace(
+    '"unsloth>=2026.11.13" "unsloth_zoo>=2026.11.13"', '"unsloth>=2026.12.4" "unsloth_zoo>=2026.12.3"'
+)
+assert '"unsloth_zoo>=2026.12.3"' in installation_qwen4_gguf_training_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
@@ -1763,6 +1768,11 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
     # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
     "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
+    # Qwen4-35B-A3B GGUF: verified on Colab T4 and T4 High-RAM only; not yet on Kaggle.
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.ipynb",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb",
 ]
 
 # Notebooks that live ONLY under nb/ (not original_template/) but for which we
@@ -1872,6 +1882,10 @@ README_TYPE_OVERRIDES = {
     "LFM2.5_(1.2B)-Translation.ipynb": "Translation",
     "DiffusionGemma_(26B-A4B)-Sudoku.ipynb": "Sudoku",
     "Qwen3.5_(4B)-GGUF_Conversational.ipynb": "GGUF Conversational",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.ipynb": "GGUF Conversational (UD-IQ1_S)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb": "GGUF Conversational (UD-IQ2_XXS)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb": "GGUF Conversational (UD-Q2_K_XL)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "GGUF Conversational (UD-Q3_K_XL)",
 }
 
 # Per-notebook (Model, Type) overrides that apply ONLY to the AMD Notebooks
@@ -5361,6 +5375,8 @@ def update_notebook_sections(
                                 installation = installation_gguf_training_kaggle_content
                             else:
                                 installation = installation_gguf_training_content
+                            if is_path_contains_any(notebook_path.lower(), ["qwen4"]):
+                                installation = installation_qwen4_gguf_training_content
 
                         # DeepSeek-V4.1-Flash GGUF INSTALLATION.
                         if is_path_contains_any(notebook_path.lower(), [r"deepseek_v4\.1"]):
@@ -7341,6 +7357,10 @@ FSDP2_SINGLE_PROCESS = {
     "Qwen3_(4B)-Tool_Calling.py": "its sampled tool-calling loop ends when one process's reply has no tool call, so processes would make different numbers of collective generate calls",
     # Forced onto 2 ranks on a Kaggle 2x T4 both ranks hang in the first GRPO step.
     "Qwen3_(4B)-GRPO-Tool_Use.py": "its sampled tool-calling loop ends when one process's reply has no tool call, so processes would make different numbers of collective generate calls",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
 }
 
 # --mode auto default per script when the environment picks none (unlisted = native FSDP2).
@@ -7664,7 +7684,8 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   port, clone or install through Python `subprocess` calls, have every process write,
   remove or move the same files (or write a file and read it back, or write generated audio
   or images to a fixed path), or call `generate` in a loop that stops on each process's own
-  output (so processes would make different numbers of collective `generate` calls) are
+  output (so processes would make different numbers of collective `generate` calls), or pin
+  `CUDA_VISIBLE_DEVICES` to one GPU are
   listed in `FSDP2_SINGLE_PROCESS` in `update_all_notebooks.py`, with
   the reason. Their launchers say so in a comment, run the script in one process with a
   note naming the reason, and refuse `--nproc-per-node` above 1 unless
@@ -7678,7 +7699,10 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   OpenEnv_gpt_oss_(20B)_Reinforcement_Learning_2048_Game_BF16, Llama3.2_(1B)-RAFT,
   Sesame_CSM_(1B)-TTS, Spark_TTS_(0_5B),
   gpt_oss_(20B)_Reinforcement_Learning_GRPO_Minesweeper_Game_BF16, Openenv_wordle_grpo,
-  Qwen3_(4B)-Tool_Calling and Qwen3_(4B)-GRPO-Tool_Use, with their AMD- / Kaggle- /
+  Qwen3_(4B)-Tool_Calling, Qwen3_(4B)-GRPO-Tool_Use,
+  Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S, Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL and Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL,
+  with their AMD- / Kaggle- /
   HuggingFace Course- variants. Forced onto 2 processes on a Kaggle 2x T4,
   OmniVoice_(0.6B)-TTS fails saving after training and Qwen3_(4B)-GRPO-Tool_Use hangs in
   its first GRPO step.
