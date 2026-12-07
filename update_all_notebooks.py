@@ -7357,6 +7357,10 @@ FSDP2_SINGLE_PROCESS = {
     "Qwen3_(4B)-Tool_Calling.py": "its sampled tool-calling loop ends when one process's reply has no tool call, so processes would make different numbers of collective generate calls",
     # Forced onto 2 ranks on a Kaggle 2x T4 both ranks hang in the first GRPO step.
     "Qwen3_(4B)-GRPO-Tool_Use.py": "its sampled tool-calling loop ends when one process's reply has no tool call, so processes would make different numbers of collective generate calls",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
 }
 
 # --mode auto default per script when the environment picks none (unlisted = native FSDP2).
@@ -7680,7 +7684,8 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   port, clone or install through Python `subprocess` calls, have every process write,
   remove or move the same files (or write a file and read it back, or write generated audio
   or images to a fixed path), or call `generate` in a loop that stops on each process's own
-  output (so processes would make different numbers of collective `generate` calls) are
+  output (so processes would make different numbers of collective `generate` calls), or pin
+  `CUDA_VISIBLE_DEVICES` to one GPU are
   listed in `FSDP2_SINGLE_PROCESS` in `update_all_notebooks.py`, with
   the reason. Their launchers say so in a comment, run the script in one process with a
   note naming the reason, and refuse `--nproc-per-node` above 1 unless
@@ -7694,7 +7699,10 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   OpenEnv_gpt_oss_(20B)_Reinforcement_Learning_2048_Game_BF16, Llama3.2_(1B)-RAFT,
   Sesame_CSM_(1B)-TTS, Spark_TTS_(0_5B),
   gpt_oss_(20B)_Reinforcement_Learning_GRPO_Minesweeper_Game_BF16, Openenv_wordle_grpo,
-  Qwen3_(4B)-Tool_Calling and Qwen3_(4B)-GRPO-Tool_Use, with their AMD- / Kaggle- /
+  Qwen3_(4B)-Tool_Calling, Qwen3_(4B)-GRPO-Tool_Use,
+  Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S, Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL and Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL,
+  with their AMD- / Kaggle- /
   HuggingFace Course- variants. Forced onto 2 processes on a Kaggle 2x T4,
   OmniVoice_(0.6B)-TTS fails saving after training and Qwen3_(4B)-GRPO-Tool_Use hangs in
   its first GRPO step.
