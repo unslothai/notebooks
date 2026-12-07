@@ -1198,6 +1198,13 @@ installation_qwen4_gguf_training_content = installation_gguf_training_content.re
     '"unsloth>=2026.11.13" "unsloth_zoo>=2026.11.13"', '"unsloth>=2026.12.4" "unsloth_zoo>=2026.12.3"'
 )
 assert '"unsloth_zoo>=2026.12.3"' in installation_qwen4_gguf_training_content
+# Kaggle runs torch 2.11 (Triton 3.6), which miscompiles the one-row GGUF GEMV split layout on a T4 and turns cached
+# decoding into garbage; unsloth_zoo main routes it to the flat layout. Move to the next unsloth_zoo release once it ships.
+installation_qwen4_gguf_training_kaggle_content = installation_gguf_training_kaggle_content.replace(
+    '"unsloth>=2026.11.13" "unsloth_zoo>=2026.11.13"',
+    '"unsloth>=2026.12.4" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"',
+)
+assert "unsloth-zoo" in installation_qwen4_gguf_training_kaggle_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
@@ -1768,10 +1775,10 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
     # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
     "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
-    # Qwen4-35B-A3B GGUF: verified on Colab T4 and T4 High-RAM only; not yet on Kaggle.
+    # Qwen4-35B-A3B GGUF: only UD-Q2_K_XL is verified on Kaggle so far; UD-Q3_K_XL peaks near the 29 GB of host RAM a
+    # Kaggle T4 x2 has (28.5 GB on Colab).
     "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.ipynb",
     "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb",
-    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb",
 ]
@@ -5378,7 +5385,10 @@ def update_notebook_sections(
                             else:
                                 installation = installation_gguf_training_content
                             if is_path_contains_any(notebook_path.lower(), ["qwen4"]):
-                                installation = installation_qwen4_gguf_training_content
+                                if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
+                                    installation = installation_qwen4_gguf_training_kaggle_content
+                                else:
+                                    installation = installation_qwen4_gguf_training_content
 
                         # DeepSeek-V4.1-Flash GGUF INSTALLATION.
                         if is_path_contains_any(notebook_path.lower(), [r"deepseek_v4\.1"]):
