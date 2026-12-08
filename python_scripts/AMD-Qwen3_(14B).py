@@ -206,15 +206,15 @@ print(len(non_reasoning_conversations))
 # 
 # Let's define a ratio of chat only data. The goal is to define some mixture of both sets of data.
 # 
-# Let's select 25% reasoning and 75% chat based:
+# Let's select 75% reasoning and 25% chat based:
 
 # In[ ]:
 
 
-chat_percentage = 0.75
+chat_percentage = 0.25
 
 
-# Let's sample the reasoning dataset by 25% (or whatever is 100% - chat_percentage)
+# Let's sample the reasoning dataset by 75% (or whatever is 100% - chat_percentage)
 
 # In[ ]:
 
@@ -222,9 +222,12 @@ chat_percentage = 0.75
 import pandas as pd
 non_reasoning_subset = pd.Series(non_reasoning_conversations)
 non_reasoning_subset = non_reasoning_subset.sample(
-    int(len(reasoning_conversations) * (1.0 - chat_percentage)),
+    int(len(reasoning_conversations)*(chat_percentage/(1 - chat_percentage))),
     random_state = 2407,
 )
+print(len(reasoning_conversations))
+print(len(non_reasoning_subset))
+print(len(non_reasoning_subset) / (len(non_reasoning_subset) + len(reasoning_conversations)))
 
 
 # Finally combine both datasets:
