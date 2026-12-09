@@ -1852,10 +1852,7 @@ README_MODEL_NAME_OVERRIDES = {
         "CodeForces CoT Reasoning",
 }
 
-# Colab README rows that need more than a free Colab T4, keyed by the nb/
-# basename. The label is shown as a Model-column prefix, like "(A100) ".
-# Colab rows only: Kaggle T4 sessions have about 29 GB RAM, so the matching
-# Kaggle rows stay unlabelled.
+# Colab-only Model-column prefix for nb/ notebooks needing more than a free T4 (Kaggle T4 has ~29 GB RAM).
 README_COLAB_TIER_LABELS = {
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb": "T4 High-RAM",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "T4 High-RAM",
@@ -4215,8 +4212,7 @@ def extract_version(model_name):
     # Strip a trailing parenthesised size suffix without bold,
     # e.g. "Gemma4 (E4B)" -> "Gemma4"
     name = re.sub(r"\([^)]*\)\s*$", "", name).strip()
-    # Strip an "(A100)" or "(A100) " prefix anywhere, and any Colab tier
-    # label prefix such as "(T4 High-RAM) "
+    # Strip an "(A100)" or "(A100) " prefix anywhere
     name = re.sub(r"\(A100\)\s*", "", name).strip()
     for _tier in set(README_COLAB_TIER_LABELS.values()):
         name = name.replace(f"({_tier})", "").strip()
