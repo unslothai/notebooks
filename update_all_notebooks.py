@@ -1205,12 +1205,11 @@ installation_qwen4_gguf_training_kaggle_content = installation_gguf_training_kag
     '"unsloth>=2026.12.4" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"',
 )
 assert "unsloth-zoo" in installation_qwen4_gguf_training_kaggle_content
-# UD-Q3_K_XL and UD-Q4_K_XL on a Kaggle T4 x2 (31 GB host RAM) need the offload_layers = "auto" planning on unsloth main
-# (20 / 25 of 40 layers in host RAM, peaks of 22 / 24 GB). Move to the next unsloth release once it ships.
-installation_qwen4_gguf_training_kaggle_disk_content = installation_qwen4_gguf_training_kaggle_content.replace(
+# Kaggle UD-Q3/Q4_K_XL need offload_layers = "auto" planning newer than unsloth 2026.12.5: pin the next release once out.
+installation_qwen4_gguf_training_kaggle_git_content = installation_qwen4_gguf_training_kaggle_content.replace(
     '"unsloth>=2026.12.4"', '"unsloth @ git+https://github.com/unslothai/unsloth"'
 )
-assert "unslothai/unsloth\"" in installation_qwen4_gguf_training_kaggle_disk_content
+assert "unslothai/unsloth\"" in installation_qwen4_gguf_training_kaggle_git_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
@@ -5388,7 +5387,7 @@ def update_notebook_sections(
                                 if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
                                     installation = installation_qwen4_gguf_training_kaggle_content
                                     if is_path_contains_any(notebook_path.lower(), ["q3_k_xl", "q4_k_xl"]):
-                                        installation = installation_qwen4_gguf_training_kaggle_disk_content
+                                        installation = installation_qwen4_gguf_training_kaggle_git_content
                                 else:
                                     installation = installation_qwen4_gguf_training_content
 
