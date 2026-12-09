@@ -1205,6 +1205,12 @@ installation_qwen4_gguf_training_kaggle_content = installation_gguf_training_kag
     '"unsloth>=2026.12.4" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"',
 )
 assert "unsloth-zoo" in installation_qwen4_gguf_training_kaggle_content
+# UD-Q3_K_XL and UD-Q4_K_XL on a Kaggle T4 x2 (31 GB host RAM) need the offload_layers = "auto" planning on unsloth main
+# (20 / 25 of 40 layers in host RAM, peaks of 22 / 24 GB). Move to the next unsloth release once it ships.
+installation_qwen4_gguf_training_kaggle_disk_content = installation_qwen4_gguf_training_kaggle_content.replace(
+    '"unsloth>=2026.12.4"', '"unsloth @ git+https://github.com/unslothai/unsloth"'
+)
+assert "unslothai/unsloth\"" in installation_qwen4_gguf_training_kaggle_disk_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
@@ -1775,10 +1781,6 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
     # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
     "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
-    # Qwen4-35B-A3B GGUF: UD-IQ1_S, UD-IQ2_XXS and UD-Q2_K_XL are verified on Kaggle; UD-Q3_K_XL peaks near the 29 GB
-    # of host RAM a Kaggle T4 x2 has (28.5 GB on Colab).
-    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb",
-    "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb",
 ]
 
 # Notebooks that live ONLY under nb/ (not original_template/) but for which we
@@ -5385,6 +5387,8 @@ def update_notebook_sections(
                             if is_path_contains_any(notebook_path.lower(), ["qwen4"]):
                                 if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
                                     installation = installation_qwen4_gguf_training_kaggle_content
+                                    if is_path_contains_any(notebook_path.lower(), ["q3_k_xl", "q4_k_xl"]):
+                                        installation = installation_qwen4_gguf_training_kaggle_disk_content
                                 else:
                                     installation = installation_qwen4_gguf_training_content
 
@@ -7371,6 +7375,7 @@ FSDP2_SINGLE_PROCESS = {
     "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
 }
 
 # --mode auto default per script when the environment picks none (unlisted = native FSDP2).
@@ -7712,7 +7717,8 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   gpt_oss_(20B)_Reinforcement_Learning_GRPO_Minesweeper_Game_BF16, Openenv_wordle_grpo,
   Qwen3_(4B)-Tool_Calling, Qwen3_(4B)-GRPO-Tool_Use,
   Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S, Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS,
-  Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL and Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL, Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL and
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL,
   with their AMD- / Kaggle- /
   HuggingFace Course- variants. Forced onto 2 processes on a Kaggle 2x T4,
   OmniVoice_(0.6B)-TTS fails saving after training and Qwen3_(4B)-GRPO-Tool_Use hangs in
