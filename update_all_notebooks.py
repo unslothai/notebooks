@@ -1854,7 +1854,6 @@ README_MODEL_NAME_OVERRIDES = {
 
 # Colab-only Model-column prefix for nb/ notebooks needing more than a free T4 (Kaggle T4 has ~29 GB RAM).
 README_COLAB_TIER_LABELS = {
-    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb": "T4 High-RAM",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "T4 High-RAM",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "T4 High-RAM",
 }
