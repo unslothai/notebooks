@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # coding: utf-8
 
-# To run this, press "*Runtime*" and press "*Run all*" on a Tesla T4 **High-RAM** Google Colab Pro instance!
+# To run this, press "*Runtime*" and press "*Run all*" on a Kaggle notebook with the **GPU T4 x2** accelerator (both T4s are used)!
 # <div class="align-center">
 # <a href="https://unsloth.ai/"><img src="https://github.com/unslothai/unsloth/raw/main/images/unsloth%20new%20logo.png" width="115"></a>
 # <a href="https://discord.gg/unsloth"><img src="https://github.com/unslothai/unsloth/raw/main/images/Discord button.png" width="145"></a>
@@ -40,18 +40,18 @@
 # 
 # `FastModel` supports loading nearly any model now! This includes Vision and Text models!
 
-# ### Training a 35B MoE on a GGUF, on a T4 with High-RAM
+# ### Training a 35B MoE on a GGUF, on Kaggle's two T4s
 # 
 # Most fine-tuning starts from a 16-bit checkpoint. Here we train LoRA adapters directly on top of a **GGUF** file,
 # the same `UD-Q4_K_XL` quant you would run in llama.cpp, Ollama or LM Studio, of the 35B-parameter Qwen4 MoE
 # (3B active parameters per token).
 # 
-# This quant needs more host RAM than a free Colab has, so pick a Colab **High-RAM** runtime (T4 High-RAM, 51 GB RAM). Three things make it fit one T4 (15 GB VRAM):
+# Pick the **GPU T4 x2** accelerator: two 15 GB T4s and about 31 GB of host RAM. Three things make it fit:
 # 
 # * `gguf_packed = True` keeps every quantized weight in its packed GGUF blocks and dequantizes it on the fly in each
 #   forward and backward pass, so the model is never expanded to 16-bit (that would be 70 GB).
-# * `offload_layers = "auto"` keeps as many decoder layers on the GPU as fit and streams the others from host RAM in
-#   each step.
+# * `offload_layers = "auto"` places as many decoder layers as fit over both T4s and streams the others from host RAM
+#   in each step.
 # * Qwen4's per-layer n-gram embedding table (the second `.gguf` file, 11.5 GB) is only ever read a few rows at a time,
 #   so it stays on disk, memory mapped, and costs neither VRAM nor RAM.
 # 
@@ -62,6 +62,7 @@
 # | Runtime | RAM | Quants (each has its own notebook) |
 # |---|---|---|
 # | Free Colab T4 | 12.7 GB | `UD-IQ1_S`, `UD-IQ2_XXS` |
+# | Kaggle GPU T4 x2 | 31 GB | `UD-Q3_K_XL`, `UD-Q4_K_XL` (both T4s) |
 # | Colab T4 High-RAM | 51 GB | `UD-Q2_K_XL`, `UD-Q3_K_XL`, `UD-Q4_K_XL` |
 # 
 # `UD-Q2_K_XL` and larger do not fit a free Colab: they need 15 or more of the 40 layers plus the input embedding in
@@ -69,9 +70,6 @@
 
 # In[ ]:
 
-
-import os
-os.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU
 
 from unsloth import FastLanguageModel
 import torch
@@ -82,7 +80,7 @@ model, tokenizer = FastLanguageModel.from_pretrained(
     model_name     = "unsloth/Qwen4-35B-A3B-GGUF",
     gguf_file      = "UD-Q4_K_XL/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf", # The second file is fetched too
     gguf_packed    = True,   # Keep the GGUF blocks packed instead of dequantizing to 16-bit
-    offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM
+    offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM
     max_seq_length = max_seq_length,
 )
 print(f"{torch.cuda.memory_allocated() / 1024**3:.2f} GB of weights on the GPU")
@@ -92,7 +90,7 @@ print(f"{torch.cuda.memory_allocated() / 1024**3:.2f} GB of weights on the GPU")
 # the gated delta net (`in_proj_qkv`, `in_proj_z`, `out_proj`) of every layer, about 14M trainable parameters.
 # 
 # We leave out `gate_proj`, `up_proj` and `down_proj`: on this MoE they would put adapters on all 256 experts of every
-# layer (about 0.9B parameters), which does not fit a T4.
+# layer (about 0.9B parameters), which does not fit a T4, nor Kaggle's two T4s at this quant.
 
 # In[ ]:
 
@@ -236,10 +234,10 @@ print(f"Peak host RAM = {peak_ram} GB of {total_ram} GB.")
 print(f"Disk used = {round(shutil.disk_usage('/').used / 1024**3, 3)} GB.")
 
 
-# On a Colab T4 High-RAM runtime, `offload_layers = "auto"` keeps the input embedding and 26 of the 40 layers in host
-# RAM (15.0 GiB) and 9.9 GB of weights on the GPU. Training peaks at about 12.8 GB reserved. The layer copies hide behind
-# compute: after the first step (which compiles the kernels) a step takes about 29 s, and the 30 steps take about 22
-# minutes. Host RAM peaks at about 42 GB, counting the memory mapped GGUF pages.
+# On Kaggle's two T4s, `offload_layers = "auto"` keeps 8 of the 40 layers in host RAM (7 once the LoRA adapters
+# are known, about 4 GiB) and spreads the rest over the cards. Training peaks at about 14 GB reserved on the first
+# T4 (of its 14.6 GB) and 12 GB on the second. After the first step (which compiles the kernels) a step takes about
+# 27 s, and host RAM peaks at about 21 GB of Kaggle's 31 GB.
 
 # <a name="Inference"></a>
 # ### Inference
