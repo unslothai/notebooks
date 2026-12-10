@@ -1219,9 +1219,13 @@ installation_qwen4_content = installation_qwen4_gguf_training_content.replace(
 ).replace(
     '"unsloth>=2026.12.4" "unsloth_zoo>=2026.12.3"',
     '"unsloth @ git+https://github.com/unslothai/unsloth" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"',
+).replace(
+    # --upgrade keeps the PyPI wheel when main carries the same version number; reinstall so main is what runs.
+    '!pip install --no-deps --upgrade "unsloth @ git+',
+    '!pip install --no-deps --force-reinstall "unsloth @ git+',
 )
 assert "gguf" not in installation_qwen4_content and "transformers==5.27.0" in installation_qwen4_content
-assert "unslothai/unsloth-zoo" in installation_qwen4_content
+assert "unslothai/unsloth-zoo" in installation_qwen4_content and "--force-reinstall \"unsloth @" in installation_qwen4_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
