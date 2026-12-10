@@ -1210,9 +1210,18 @@ installation_qwen4_gguf_training_kaggle_git_content = installation_qwen4_gguf_tr
     '"unsloth>=2026.12.4"', '"unsloth @ git+https://github.com/unslothai/unsloth"'
 )
 assert "unslothai/unsloth\"" in installation_qwen4_gguf_training_kaggle_git_content
-# Qwen4-35B-A3B NF4 / FP8 (16-bit or FP8 safetensors, no GGUF): the same transformers / unsloth pins, without gguf.
-installation_qwen4_content = installation_qwen4_gguf_training_content.replace('!pip install "gguf>=0.17.0"\n', "")
-assert "gguf" not in installation_qwen4_content and '"unsloth_zoo>=2026.12.3"' in installation_qwen4_content
+# Qwen4-35B-A3B NF4 / FP8 / BF16 safetensors (no GGUF): transformers registers qwen4_moe from 5.26.0, and the
+# FP8 checkpoint's block-128 experts load natively in 5.27.0. Unsloth main until the next release supports it.
+installation_qwen4_content = installation_qwen4_gguf_training_content.replace(
+    '!pip install "gguf>=0.17.0"\n', ""
+).replace(
+    "!pip install transformers==5.18.0", "!pip install transformers==5.27.0"
+).replace(
+    '"unsloth>=2026.12.4" "unsloth_zoo>=2026.12.3"',
+    '"unsloth @ git+https://github.com/unslothai/unsloth" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"',
+)
+assert "gguf" not in installation_qwen4_content and "transformers==5.27.0" in installation_qwen4_content
+assert "unslothai/unsloth-zoo" in installation_qwen4_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
