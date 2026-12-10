@@ -92,7 +92,7 @@ print(f"{torch.cuda.memory_allocated() / 1024**3:.2f} GB of weights on the GPU")
 # We leave out `gate_proj`, `up_proj` and `down_proj`: on this MoE they would put adapters on all 256 experts of every
 # layer (about 0.9B parameters), which does not fit one T4. On Kaggle's two T4s they do fit: add them to
 # `target_modules` and `offload_layers = "auto"` moves more layers to host RAM to make room, so a step takes
-# longer (about 36 s instead of 30 s for `UD-Q3_K_XL`).
+# longer (about 34 s instead of 23 s for `UD-Q3_K_XL`, with host RAM peaking at about 25 GB).
 
 # In[ ]:
 
@@ -236,10 +236,11 @@ print(f"Peak host RAM = {peak_ram} GB of {total_ram} GB.")
 print(f"Disk used = {round(shutil.disk_usage('/').used / 1024**3, 3)} GB.")
 
 
-# On Kaggle's two T4s, `offload_layers = "auto"` splits the 40 layers 20 / 20 over the cards and keeps none in
-# host RAM (about 9 GiB of weights per T4). Training peaks at about 10.7 GB reserved on each T4. After the first
-# step (which compiles the kernels) a step takes about 30 s, and host RAM peaks at about 18 GB of Kaggle's 31 GB.
-# On one T4 the same run keeps the input embedding and 20 layers in host RAM and takes about 32 s a step.
+# On Kaggle's two T4s, `offload_layers = "auto"` spreads the 40 layers over the cards (about 9.5 GiB of weights on
+# each T4) and keeps none in host RAM. Training peaks at about 11 GB reserved on each T4. After the first step
+# (which compiles the kernels) a step takes about 23 s, and host RAM peaks at about 13 GB of Kaggle's 31 GB. On one
+# T4 the same run keeps the input embedding and 20 layers in host RAM, takes about 31 s a step and peaks at about
+# 22 GB of host RAM.
 
 # <a name="Inference"></a>
 # ### Inference

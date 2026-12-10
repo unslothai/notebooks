@@ -235,10 +235,9 @@ print(f"Disk used = {round(shutil.disk_usage('/').used / 1024**3, 3)} GB.")
 
 
 # On Kaggle's two T4s, `offload_layers = "auto"` keeps 8 of the 40 layers in host RAM (7 once the LoRA adapters
-# are known, about 4 GiB) and splits the rest 12 / 20 over the cards. Training peaks at about 12.1 GB reserved on
-# each T4. After the first step (which compiles the kernels) a step takes about 34 s, and host RAM peaks at about
-# 17 GB of Kaggle's 31 GB. On one T4 the same run keeps the input embedding and 25 layers in host RAM and takes
-# about 38 s a step.
+# are known, about 4 GiB) and spreads the rest over the cards. Training peaks at about 14 GB reserved on the first
+# T4 (of its 14.6 GB) and 12 GB on the second. After the first step (which compiles the kernels) a step takes about
+# 27 s, and host RAM peaks at about 21 GB of Kaggle's 31 GB.
 
 # <a name="Inference"></a>
 # ### Inference

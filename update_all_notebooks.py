@@ -4967,21 +4967,21 @@ def _update_news_only(notebook_path, new_announcement):
 
 _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS = {
     "q3_k_xl": (
-        'On Kaggle\'s two T4s, `offload_layers = "auto"` splits the 40 layers 20 / 20 over the cards and keeps none in\n'
-        "host RAM (about 9 GiB of weights per T4). Training peaks at about 10.7 GB reserved on each T4. After the first\n"
-        "step (which compiles the kernels) a step takes about 30 s, and host RAM peaks at about 18 GB of Kaggle's 31 GB.\n"
-        "On one T4 the same run keeps the input embedding and 20 layers in host RAM and takes about 32 s a step."
+        'On Kaggle\'s two T4s, `offload_layers = "auto"` spreads the 40 layers over the cards (about 9.5 GiB of weights on\n'
+        "each T4) and keeps none in host RAM. Training peaks at about 11 GB reserved on each T4. After the first step\n"
+        "(which compiles the kernels) a step takes about 23 s, and host RAM peaks at about 13 GB of Kaggle's 31 GB. On one\n"
+        "T4 the same run keeps the input embedding and 20 layers in host RAM, takes about 31 s a step and peaks at about\n"
+        "22 GB of host RAM."
     ),
     "q4_k_xl": (
         'On Kaggle\'s two T4s, `offload_layers = "auto"` keeps 8 of the 40 layers in host RAM (7 once the LoRA adapters\n'
-        "are known, about 4 GiB) and splits the rest 12 / 20 over the cards. Training peaks at about 12.1 GB reserved on\n"
-        "each T4. After the first step (which compiles the kernels) a step takes about 34 s, and host RAM peaks at about\n"
-        "17 GB of Kaggle's 31 GB. On one T4 the same run keeps the input embedding and 25 layers in host RAM and takes\n"
-        "about 38 s a step."
+        "are known, about 4 GiB) and spreads the rest over the cards. Training peaks at about 14 GB reserved on the first\n"
+        "T4 (of its 14.6 GB) and 12 GB on the second. After the first step (which compiles the kernels) a step takes about\n"
+        "27 s, and host RAM peaks at about 21 GB of Kaggle's 31 GB."
     ),
 }
 _KAGGLE_QWEN4_GGUF_EXPERT_LORA = {
-    "q3_k_xl": "about 36 s instead of 30 s for `UD-Q3_K_XL`",
+    "q3_k_xl": "about 34 s instead of 23 s for `UD-Q3_K_XL`, with host RAM peaking at about 25 GB",
     "q4_k_xl": None,  # out of memory on two T4s at this quant
 }
 
