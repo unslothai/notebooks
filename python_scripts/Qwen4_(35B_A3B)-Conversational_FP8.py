@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # coding: utf-8
 
-# To run this, press "*Runtime*" and press "*Run all*" on a G4 (RTX PRO 6000) Google Colab Pro instance!
+# To run this, press "*Runtime*" and press "*Run all*" on your L4 Google Colab Pro instance!
 
 # ### News
 
@@ -31,14 +31,14 @@
 # 
 # `FastModel` supports loading nearly any model now! This includes Vision and Text models!
 
-# ### Training a 35B MoE in FP8 on an RTX PRO 6000
+# ### Training a 35B MoE in FP8 on an L4
 # 
 # Here we train LoRA adapters on Qwen4-35B-A3B, a 35B-parameter MoE (3B active parameters per token), in FP8.
 # 
 # We load the prequantized `unsloth/Qwen4-35B-A3B-FP8` checkpoint with `load_in_4bit = False` (60 GB instead of 114 GB for 16-bit)
 # and run the frozen weights' matrix multiplies in FP8. FP8 needs an Ada, Hopper or Blackwell GPU (L4, RTX 40 / 50 series,
-# RTX PRO 6000, H100, B200), so pick the Colab **G4** runtime (RTX PRO 6000, 96 GB). `offload_layers = "auto"` keeps as
-# many decoder layers on the GPU as fit and streams the rest from host RAM, so the notebook also runs on smaller GPUs.
+# RTX PRO 6000, H100, B200); here we use a Colab **L4** (24 GB). `offload_layers = "auto"` keeps as many decoder layers on
+# the GPU as fit and streams the rest from host RAM in each step, so the 60 GB of weights train on a 24 GB GPU.
 # 
 # Only the LoRA adapters train; the FP8 weights stay frozen.
 # 
@@ -46,8 +46,8 @@
 # 
 # | Runtime | Notebook |
 # |---|---|
-# | Colab G4 (RTX PRO 6000, 96 GB) | this one, FP8; also BF16 |
-# | Colab L4 (24 GB) | NF4 |
+# | Colab L4 (24 GB) | this one, FP8; also NF4 |
+# | Colab G4 (RTX PRO 6000, 96 GB) or A100 80 GB High-RAM | BF16 |
 # | Free Colab T4 / Kaggle T4 | GGUF `UD-IQ1_S`, `UD-IQ2_XXS`, `UD-Q2_K_XL` |
 # | Colab T4 High-RAM / Kaggle T4 | GGUF `UD-Q3_K_XL`, `UD-Q4_K_XL` |
 

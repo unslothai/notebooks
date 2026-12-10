@@ -46,8 +46,8 @@
 # 
 # | Runtime | Notebook |
 # |---|---|
-# | Colab L4 (24 GB) | this one, NF4 |
-# | Colab G4 (RTX PRO 6000, 96 GB) | FP8, BF16 |
+# | Colab L4 (24 GB) | this one, NF4; also FP8 |
+# | Colab G4 (RTX PRO 6000, 96 GB) or A100 80 GB High-RAM | BF16 |
 # | Free Colab T4 / Kaggle T4 | GGUF `UD-IQ1_S`, `UD-IQ2_XXS`, `UD-Q2_K_XL` |
 # | Colab T4 High-RAM / Kaggle T4 | GGUF `UD-Q3_K_XL`, `UD-Q4_K_XL` |
 
