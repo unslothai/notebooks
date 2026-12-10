@@ -4965,6 +4965,88 @@ def _update_news_only(notebook_path, new_announcement):
     return updated
 
 
+# Kaggle copies of the Qwen4 (35B A3B) GGUF UD-Q3_K_XL / UD-Q4_K_XL notebooks: the template is written for a Colab
+# T4 High-RAM runtime and pins one GPU. On Kaggle's GPU T4 x2, offload_layers = "auto" places the layers over both
+# T4s and streams only the rest from host RAM, so the copies drop the pin and carry Kaggle's measured numbers.
+_KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS = {
+    "q3_k_xl": (
+        'On Kaggle\'s two T4s, `offload_layers = "auto"` splits the 40 layers 20 / 20 over the cards and keeps none in\n'
+        "host RAM (about 9 GiB of weights per T4). Training peaks at about 10.7 GB reserved on each T4. After the first\n"
+        "step (which compiles the kernels) a step takes about 30 s, and host RAM peaks at about 18 GB of Kaggle's 31 GB.\n"
+        "On one T4 the same run keeps the input embedding and 20 layers in host RAM and takes about 32 s a step."
+    ),
+    "q4_k_xl": (
+        'On Kaggle\'s two T4s, `offload_layers = "auto"` keeps 8 of the 40 layers in host RAM (7 once the LoRA adapters\n'
+        "are known, about 4 GiB) and splits the rest 12 / 20 over the cards. Training peaks at about 12.1 GB reserved on\n"
+        "each T4. After the first step (which compiles the kernels) a step takes about 34 s, and host RAM peaks at about\n"
+        "17 GB of Kaggle's 31 GB. On one T4 the same run keeps the input embedding and 25 layers in host RAM and takes\n"
+        "about 38 s a step."
+    ),
+}
+_KAGGLE_QWEN4_GGUF_EXPERT_LORA = {
+    "q3_k_xl": "about 36 s instead of 30 s for `UD-Q3_K_XL`",
+    "q4_k_xl": None,  # out of memory on two T4s at this quant
+}
+
+
+def _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, cells):
+    lower = os.path.basename(notebook_path).lower()
+    if not (lower.startswith("kaggle-") and "qwen4" in lower and "gguf" in lower):
+        return False
+    quant = next((q for q in _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS if q in lower), None)
+    if quant is None or _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS[quant] is None:
+        return False
+    expert_speed = _KAGGLE_QWEN4_GGUF_EXPERT_LORA[quant]
+    expert_note = (
+            "layer (about 0.9B parameters), which does not fit one T4. On Kaggle's two T4s they do fit: add them to\n"
+            '`target_modules` and `offload_layers = "auto"` moves more layers to host RAM to make room, so a step takes\n'
+            f"longer ({expert_speed})."
+        if expert_speed is not None
+        else "layer (about 0.9B parameters), which does not fit a T4, nor Kaggle's two T4s at this quant."
+    )
+    rules = [
+        (
+            'press "*Run all*" on a Tesla T4 **High-RAM** Google Colab Pro instance!',
+            'press "*Run all*" on a Kaggle notebook with the **GPU T4 x2** accelerator (both T4s are used)!',
+        ),
+        ("### Training a 35B MoE on a GGUF, on a T4 with High-RAM", "### Training a 35B MoE on a GGUF, on Kaggle's two T4s"),
+        (
+            "This quant needs more host RAM than a free Colab has, so pick a Colab **High-RAM** runtime (T4 High-RAM, 51 GB RAM). Three things make it fit one T4 (15 GB VRAM):",
+            "Pick the **GPU T4 x2** accelerator: two 15 GB T4s and about 31 GB of host RAM. Three things make it fit:",
+        ),
+        (
+            '* `offload_layers = "auto"` keeps as many decoder layers on the GPU as fit and streams the others from host RAM in\n  each step.',
+            '* `offload_layers = "auto"` places as many decoder layers as fit over both T4s and streams the others from host RAM\n  in each step.',
+        ),
+        (
+            'import os\nos.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU\n\n',
+            "",
+        ),
+        (
+            'offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM',
+            'offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM',
+        ),
+        ("layer (about 0.9B parameters), which does not fit a T4.", expert_note),
+    ]
+    kaggle_row = "| Kaggle GPU T4 x2 | 31 GB | " + ", ".join(
+        f"`UD-{q.upper()}`" for q, text in _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS.items() if text is not None
+    ) + " (both T4s) |\n"
+    changed = False
+    for cell in cells:
+        text = "".join(cell["source"]) if isinstance(cell["source"], list) else cell["source"]
+        new = text
+        for old, replacement in rules:
+            new = new.replace(old, replacement)
+        if "| Colab T4 High-RAM | 51 GB |" in new and "| Kaggle GPU T4 x2 |" not in new:
+            new = new.replace("| Colab T4 High-RAM | 51 GB |", kaggle_row + "| Colab T4 High-RAM | 51 GB |")
+        if new.startswith("On a Colab T4 High-RAM runtime, `offload_layers = \"auto\"`"):
+            new = _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS[quant]
+        if new != text:
+            cell["source"] = new.splitlines(keepends = True)
+            changed = True
+    return changed
+
+
 def update_notebook_sections(
     notebook_path,
     general_announcement,
@@ -5727,6 +5809,8 @@ def update_notebook_sections(
                 updated = True
 
         if is_intel_notebook and _apply_intel_cell_rules(notebook_path, notebook_content["cells"]):
+            updated = True
+        if _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, notebook_content["cells"]):
             updated = True
 
         if updated:
