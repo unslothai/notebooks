@@ -35,8 +35,8 @@
 # 
 # Here we train LoRA adapters on Qwen4-35B-A3B, a 35B-parameter MoE (3B active parameters per token), in FP8.
 # 
-# `load_in_fp8 = True` loads the prequantized `unsloth/Qwen4-35B-A3B-FP8` checkpoint (60 GB instead of 114 GB for 16-bit)
-# and runs the frozen weights' matrix multiplies in FP8. FP8 needs an Ada, Hopper or Blackwell GPU (L4, RTX 40 / 50 series,
+# We load the prequantized `unsloth/Qwen4-35B-A3B-FP8` checkpoint with `load_in_4bit = False` (60 GB instead of 114 GB for 16-bit)
+# and run the frozen weights' matrix multiplies in FP8. FP8 needs an Ada, Hopper or Blackwell GPU (L4, RTX 40 / 50 series,
 # RTX PRO 6000, H100, B200), so pick the Colab **G4** runtime (RTX PRO 6000, 96 GB). `offload_layers = "auto"` keeps as
 # many decoder layers on the GPU as fit and streams the rest from host RAM, so the notebook also runs on smaller GPUs.
 # 
@@ -65,8 +65,8 @@ max_seq_length = 2048 # Qwen4 goes to 1048576
 # offload_layers = "auto" (off by default outside GGUF loads) keeps the layers that fit on the GPU and streams the rest
 # from host RAM, or from disk when RAM is short; Qwen4's n-gram embedding table goes to the GPU, RAM or disk the same way.
 model, tokenizer = FastLanguageModel.from_pretrained(
-    model_name     = "unsloth/Qwen4-35B-A3B",
-    load_in_fp8    = True,   # Loads unsloth/Qwen4-35B-A3B-FP8
+    model_name     = "unsloth/Qwen4-35B-A3B-FP8", # Prequantized block FP8 checkpoint
+    load_in_4bit   = False,  # Keep the FP8 weights (no 4-bit quantization)
     offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM
     max_seq_length = max_seq_length,
 )
