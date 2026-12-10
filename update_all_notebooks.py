@@ -1852,6 +1852,12 @@ README_MODEL_NAME_OVERRIDES = {
         "CodeForces CoT Reasoning",
 }
 
+# Colab-only Model-column prefix for nb/ notebooks needing more than a free T4 (Kaggle T4 has ~29 GB RAM).
+README_COLAB_TIER_LABELS = {
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "T4 High-RAM",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "T4 High-RAM",
+}
+
 # Per-notebook overrides for the Type column, keyed by the prefix-stripped
 # basename. Fills the Type for notebooks whose filename carries no task keyword,
 # or blanks it where the Model name already carries the task.
@@ -4207,6 +4213,8 @@ def extract_version(model_name):
     name = re.sub(r"\([^)]*\)\s*$", "", name).strip()
     # Strip an "(A100)" or "(A100) " prefix anywhere
     name = re.sub(r"\(A100\)\s*", "", name).strip()
+    for _tier in set(README_COLAB_TIER_LABELS.values()):
+        name = name.replace(f"({_tier})", "").strip()
     # Strip markdown bold markers
     name = name.replace("**", "").strip()
     match = re.search(r"(\d+(\.\d+)?)", name)
@@ -6398,6 +6406,9 @@ def update_readme(
             continue
         model_prefix = "(A100) " if data.get('requires_a100', False) else ""
         platform = "Kaggle" if "kaggle" in data['link'].lower() else "Colab"
+        colab_tier = README_COLAB_TIER_LABELS.get(os.path.basename(data["path"]))
+        if platform == "Colab" and colab_tier and not model_prefix:
+            model_prefix = f"({colab_tier}) "
         raw_type = data.get("type") or ""
         # Strip the " + vLLM" suffix to get the base task type for grouping.
         # Both "GSM8K Math" and "GSM8K Math + vLLM" should group together
