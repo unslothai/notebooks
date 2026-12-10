@@ -1783,9 +1783,10 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
     # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
     "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
-    # NF4 loads the 114 GB 16-bit checkpoint; FP8 needs sm89+ (a T4 is sm75). Kaggle has the Qwen4 GGUF notebooks.
+    # NF4 / BF16 load the 114 GB 16-bit checkpoint; FP8 needs sm89+ (a T4 is sm75). Kaggle has the Qwen4 GGUF notebooks.
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb",
+    "Qwen4_(35B_A3B)-Conversational_BF16.ipynb",
 ]
 
 # Notebooks that live ONLY under nb/ (not original_template/) but for which we
@@ -1865,6 +1866,7 @@ README_COLAB_TIER_LABELS = {
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "T4 High-RAM",
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "A100",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "G4",
+    "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "G4",
 }
 
 # Per-notebook overrides for the Type column, keyed by the prefix-stripped
@@ -1910,6 +1912,7 @@ README_TYPE_OVERRIDES = {
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "GGUF Conversational (UD-Q4_K_XL)",
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "Conversational (NF4)",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "Conversational (FP8)",
+    "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "Conversational (BF16)",
 }
 
 # Per-notebook (Model, Type) overrides that apply ONLY to the AMD Notebooks
@@ -7400,6 +7403,7 @@ FSDP2_SINGLE_PROCESS = {
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
     "Qwen4_(35B_A3B)-Conversational_NF4.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
     "Qwen4_(35B_A3B)-Conversational_FP8.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-Conversational_BF16.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
 }
 
 # --mode auto default per script when the environment picks none (unlisted = native FSDP2).
@@ -7742,8 +7746,8 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   Qwen3_(4B)-Tool_Calling, Qwen3_(4B)-GRPO-Tool_Use,
   Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S, Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS,
   Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL, Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL,
-  Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL, Qwen4_(35B_A3B)-Conversational_NF4 and
-  Qwen4_(35B_A3B)-Conversational_FP8,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL, Qwen4_(35B_A3B)-Conversational_NF4,
+  Qwen4_(35B_A3B)-Conversational_FP8 and Qwen4_(35B_A3B)-Conversational_BF16,
   with their AMD- / Kaggle- /
   HuggingFace Course- variants. Forced onto 2 processes on a Kaggle 2x T4,
   OmniVoice_(0.6B)-TTS fails saving after training and Qwen3_(4B)-GRPO-Tool_Use hangs in
