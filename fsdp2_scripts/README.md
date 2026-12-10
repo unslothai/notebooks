@@ -108,8 +108,9 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   gpt_oss_(20B)_Reinforcement_Learning_GRPO_Minesweeper_Game_BF16, Openenv_wordle_grpo,
   Qwen3_(4B)-Tool_Calling, Qwen3_(4B)-GRPO-Tool_Use,
   Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S, Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS,
-  Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL, Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL and
-  Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL, Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL, Qwen4_(35B_A3B)-Conversational_NF4,
+  Qwen4_(35B_A3B)-Conversational_FP8 and Qwen4_(35B_A3B)-Conversational_BF16,
   with their AMD- / Kaggle- /
   HuggingFace Course- variants. Forced onto 2 processes on a Kaggle 2x T4,
   OmniVoice_(0.6B)-TTS fails saving after training and Qwen3_(4B)-GRPO-Tool_Use hangs in
