@@ -4965,9 +4965,6 @@ def _update_news_only(notebook_path, new_announcement):
     return updated
 
 
-# Kaggle copies of the Qwen4 (35B A3B) GGUF UD-Q3_K_XL / UD-Q4_K_XL notebooks: the template is written for a Colab
-# T4 High-RAM runtime and pins one GPU. On Kaggle's GPU T4 x2, offload_layers = "auto" places the layers over both
-# T4s and streams only the rest from host RAM, so the copies drop the pin and carry Kaggle's measured numbers.
 _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS = {
     "q3_k_xl": (
         'On Kaggle\'s two T4s, `offload_layers = "auto"` splits the 40 layers 20 / 20 over the cards and keeps none in\n'
