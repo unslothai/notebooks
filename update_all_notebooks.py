@@ -1877,7 +1877,7 @@ README_MODEL_NAME_OVERRIDES = {
 README_COLAB_TIER_LABELS = {
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "T4 High-RAM",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "T4 High-RAM",
-    "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "A100",
+    "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "L4",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "G4",
     "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "G4",
 }

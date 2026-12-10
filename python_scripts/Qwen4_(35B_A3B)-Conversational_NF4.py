@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 # coding: utf-8
 
-# To run this, press "*Runtime*" and press "*Run all*" on your A100 Google Colab Pro instance!
+# To run this, press "*Runtime*" and press "*Run all*" on your L4 Google Colab Pro instance!
 
 # ### News
 
@@ -31,7 +31,7 @@
 # 
 # `FastModel` supports loading nearly any model now! This includes Vision and Text models!
 
-# ### Training a 35B MoE in 4-bit (NF4) on an A100
+# ### Training a 35B MoE in 4-bit (NF4) on an L4
 # 
 # Here we train LoRA adapters on Qwen4-35B-A3B, a 35B-parameter MoE (3B active parameters per token), loaded in 4-bit.
 # 
@@ -46,7 +46,7 @@
 # 
 # | Runtime | Notebook |
 # |---|---|
-# | Colab A100 (40 GB) | this one, NF4 |
+# | Colab L4 (24 GB) | this one, NF4 |
 # | Colab G4 (RTX PRO 6000, 96 GB) | FP8, BF16 |
 # | Free Colab T4 / Kaggle T4 | GGUF `UD-IQ1_S`, `UD-IQ2_XXS`, `UD-Q2_K_XL` |
 # | Colab T4 High-RAM / Kaggle T4 | GGUF `UD-Q3_K_XL`, `UD-Q4_K_XL` |
@@ -77,7 +77,7 @@ print(f"{torch.cuda.memory_allocated() / 1024**3:.2f} GB of weights on the GPU")
 # the gated delta net (`in_proj_qkv`, `in_proj_z`, `out_proj`) of every layer, about 14M trainable parameters.
 # 
 # We leave out `gate_proj`, `up_proj` and `down_proj`: on this MoE they would put adapters on all 256 experts of every
-# layer (about 0.9B parameters), which needs more than the 40 GB of an A100. On an 80 GB GPU you can add them.
+# layer (about 0.9B parameters), which does not fit the 24 GB of an L4. On an 80 GB GPU you can add them.
 
 # In[ ]:
 
