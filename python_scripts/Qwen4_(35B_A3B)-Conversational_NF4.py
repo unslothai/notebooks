@@ -245,6 +245,7 @@ inputs = tokenizer.apply_chat_template(
 
 from transformers import TextStreamer
 # SFTTrainer turned on the router logits for its load balancing loss; generation does not need them.
+# Newer Unsloth versions turn them off in generate automatically.
 model.config.get_text_config().output_router_logits = False
 _ = model.generate(
     **inputs,
