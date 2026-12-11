@@ -43,7 +43,7 @@
 # ### Training a 35B MoE on a GGUF, on a T4 with High-RAM
 # 
 # Most fine-tuning starts from a 16-bit checkpoint. Here we train LoRA adapters directly on top of a **GGUF** file,
-# the same `UD-Q4_K_XL` quant you would run in llama.cpp, Ollama or LM Studio, of the 35B-parameter Qwen4 MoE
+# the same `UD-Q4_K_XL` quant you would run in llama.cpp, of the 35B-parameter Qwen4 MoE
 # (3B active parameters per token).
 # 
 # This quant needs more host RAM than a free Colab has, so pick a Colab **High-RAM** runtime (T4 High-RAM, 51 GB RAM). Three things make it fit one T4 (15 GB VRAM):
