@@ -43,7 +43,7 @@
 # ### Training a 35B MoE on a GGUF, on Kaggle's two T4s
 # 
 # Most fine-tuning starts from a 16-bit checkpoint. Here we train LoRA adapters directly on top of a **GGUF** file,
-# the same `UD-Q4_K_XL` quant you would run in llama.cpp, Ollama or LM Studio, of the 35B-parameter Qwen4 MoE
+# the same `UD-Q4_K_XL` quant you would run in llama.cpp, of the 35B-parameter Qwen4 MoE
 # (3B active parameters per token).
 # 
 # Pick the **GPU T4 x2** accelerator: two 15 GB T4s and about 31 GB of host RAM. Three things make it fit:

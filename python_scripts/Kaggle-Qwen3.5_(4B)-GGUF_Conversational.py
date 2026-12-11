@@ -43,7 +43,7 @@
 # ### Training on a GGUF
 # 
 # Most fine-tuning starts from a 16-bit checkpoint. Here we train LoRA adapters directly on top of a **GGUF** file,
-# the same `Q4_K_M` quant you would run in llama.cpp, Ollama or LM Studio.
+# the same `Q4_K_M` quant you would run in llama.cpp.
 # 
 # With `gguf_packed = True` every quantized linear layer keeps its GGUF blocks packed in GPU memory and is
 # dequantized on the fly in each forward and backward pass, so the 4B model takes about 3.5 GB instead of the
