@@ -1346,7 +1346,7 @@ if importlib.util.find_spec("torch") is None or "COLAB_" in "".join(os.environ.k
         {_torch} "triton>=3.3.0" {_numpy} {_pil} torchvision bitsandbytes "transformers==4.57.6" \\
         "unsloth_zoo[base] @ git+https://github.com/unslothai/unsloth-zoo" \\
         "unsloth[base] @ git+https://github.com/unslothai/unsloth"
-    !uv pip install -qqq --no-deps "torchcodec==0.5"
+    !uv pip install -qqq --no-deps torchcodec
 elif importlib.util.find_spec("unsloth") is None:
     !uv pip install -qqq unsloth
 !uv pip install --upgrade --no-deps transformers==4.57.6 "{PIN_TOKENIZERS_SPEC}" trl==0.22.2 unsloth unsloth_zoo
