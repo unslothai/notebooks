@@ -291,7 +291,7 @@ _ = model.generate(**inputs, streamer = text_streamer, max_new_tokens = 256,
 
 # <a name="Train"></a>
 # ### Train the model
-# We run 30 steps to keep this quick. Set `num_train_epochs = 1` and `max_steps = None` for a full
+# We run 30 steps to keep this quick. Set `num_train_epochs = 1` and `max_steps = -1` for a full
 # run.
 # 
 # `UnslothVisionDataCollator` builds the batch, expands the image tokens and masks everything that

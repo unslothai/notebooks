@@ -197,7 +197,7 @@ print(text)
 # <a name="Train"></a>
 # ### Train the model
 # 
-# We do 30 steps to keep this quick; set `num_train_epochs = 1` and `max_steps = None` for a full run. Keep
+# We do 30 steps to keep this quick; set `num_train_epochs = 1` and `max_steps = -1` for a full run. Keep
 # `per_device_train_batch_size = 1`: the 200k vocabulary makes the logits the largest allocation in the step.
 
 # In[ ]:
@@ -382,7 +382,8 @@ _ = model.generate(
 # ### Saving to float16
 # 
 # Set `if False` to `if True` to merge the LoRA adapters into a 16-bit model. A merged Inkling-2-Mini is about
-# 53 GB on disk.
+# 53 GB on disk. Kaggle keeps only 20 GB of `/kaggle/working`, so on Kaggle save the merge outside it
+# (for example `/tmp/inkling_finetune_16bit`).
 
 # In[ ]:
 
@@ -401,7 +402,8 @@ if False: # Change to True to upload finetune
 # 
 # `save_pretrained_gguf` converts with Unsloth's prebuilt llama.cpp, which supports Inkling 2. The `q4_k_m` file is
 # about 17.5 GB, but the export first writes the 53 GB merge and a 53 GB 16-bit GGUF, so it needs about 150 GB of
-# free disk. A Kaggle session runs out of disk; a Colab A100 has the room and takes about 20 minutes.
+# free disk. A Kaggle session does not have that room: the 16-bit GGUF write fails partway. Leave this cell
+# and the llama.cpp cell below off on Kaggle. A Colab A100 has the room and takes about 20 minutes.
 
 # In[ ]:
 
