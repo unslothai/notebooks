@@ -147,7 +147,7 @@ dataset[100]["text"]
 # <a name="Train"></a>
 # ### Train the model
 # 
-# We do 30 steps to keep this quick; set `num_train_epochs = 1` and `max_steps = None` for a full run.
+# We do 30 steps to keep this quick; set `num_train_epochs = 1` and `max_steps = -1` for a full run.
 
 # In[ ]:
 
