@@ -1226,7 +1226,6 @@ installation_qwen4_content = installation_qwen4_gguf_training_content.replace(
 )
 assert "gguf" not in installation_qwen4_content and "transformers==5.27.0" in installation_qwen4_content
 assert "unslothai/unsloth-zoo" in installation_qwen4_content and "--force-reinstall \"unsloth @" in installation_qwen4_content
-# Kaggle (pre-quantized bnb 4-bit Qwen4): the Kaggle GGUF block on unsloth main, without gguf, on transformers 5.27.0.
 # --reinstall so main replaces a PyPI wheel carrying the same version number (UNSLOTH_FP16_INIT_SCALE is in main).
 installation_qwen4_kaggle_content = installation_qwen4_gguf_training_kaggle_git_content.replace(
     '!uv pip install -qqq "gguf>=0.17.0"\n', ""
@@ -1808,8 +1807,7 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
     # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
     "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
-    # NF4 / BF16 load the 114 GB 16-bit checkpoint; FP8 needs sm89+ (a T4 is sm75). Kaggle has the Qwen4 GGUF notebooks
-    # and Conversational_bnb_4bit, which loads the 45 GB pre-quantized checkpoint.
+    # NF4 / BF16 load the 114 GB 16-bit checkpoint; FP8 needs sm89+ (a T4 is sm75). Kaggle gets GGUF + bnb_4bit instead.
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb",
     "Qwen4_(35B_A3B)-Conversational_BF16.ipynb",
@@ -5085,7 +5083,6 @@ def _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, cells):
     return changed
 
 
-# Replaces the Colab T4 High-RAM numbers in Kaggle-Qwen4_(35B_A3B)-Conversational_bnb_4bit.
 _KAGGLE_QWEN4_BNB_4BIT_TWO_T4_RESULTS = (
     'On Kaggle\'s two T4s, `offload_layers = "auto"` spreads the decoder layers over both cards and keeps the rest in\n'
     "host RAM, so fewer layers stream from host RAM than on one T4. A T4 trains in float16, so the first one or two\n"
