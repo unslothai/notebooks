@@ -1226,6 +1226,18 @@ installation_qwen4_content = installation_qwen4_gguf_training_content.replace(
 )
 assert "gguf" not in installation_qwen4_content and "transformers==5.27.0" in installation_qwen4_content
 assert "unslothai/unsloth-zoo" in installation_qwen4_content and "--force-reinstall \"unsloth @" in installation_qwen4_content
+# Kaggle (pre-quantized bnb 4-bit Qwen4): the Kaggle GGUF block on unsloth main, without gguf, on transformers 5.27.0.
+# --reinstall so main replaces a PyPI wheel carrying the same version number (UNSLOTH_FP16_INIT_SCALE is in main).
+installation_qwen4_kaggle_content = installation_qwen4_gguf_training_kaggle_git_content.replace(
+    '!uv pip install -qqq "gguf>=0.17.0"\n', ""
+).replace(
+    "!uv pip install -qqq transformers==5.18.0", "!uv pip install -qqq transformers==5.27.0"
+).replace(
+    '!uv pip install -qqq --no-deps --upgrade "unsloth @ git+',
+    '!uv pip install -qqq --no-deps --reinstall "unsloth @ git+',
+)
+assert "gguf" not in installation_qwen4_kaggle_content and "transformers==5.27.0" in installation_qwen4_kaggle_content
+assert '--reinstall "unsloth @ git+https://github.com/unslothai/unsloth"' in installation_qwen4_kaggle_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
@@ -1796,7 +1808,8 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
     # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
     "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
-    # NF4 / BF16 load the 114 GB 16-bit checkpoint; FP8 needs sm89+ (a T4 is sm75). Kaggle has the Qwen4 GGUF notebooks.
+    # NF4 / BF16 load the 114 GB 16-bit checkpoint; FP8 needs sm89+ (a T4 is sm75). Kaggle has the Qwen4 GGUF notebooks
+    # and Conversational_bnb_4bit, which loads the 45 GB pre-quantized checkpoint.
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb",
     "Qwen4_(35B_A3B)-Conversational_BF16.ipynb",
@@ -1880,6 +1893,7 @@ README_COLAB_TIER_LABELS = {
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "L4",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "L4",
     "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "G4",
+    "Qwen4_(35B_A3B)-Conversational_bnb_4bit.ipynb": "T4 High-RAM",
 }
 
 # Per-notebook overrides for the Type column, keyed by the prefix-stripped
@@ -1926,6 +1940,7 @@ README_TYPE_OVERRIDES = {
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "Conversational (NF4)",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "Conversational (FP8)",
     "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "Conversational (BF16)",
+    "Qwen4_(35B_A3B)-Conversational_bnb_4bit.ipynb": "Conversational (bnb 4-bit)",
 }
 
 # Per-notebook (Model, Type) overrides that apply ONLY to the AMD Notebooks
@@ -5070,6 +5085,57 @@ def _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, cells):
     return changed
 
 
+# Replaces the Colab T4 High-RAM numbers in Kaggle-Qwen4_(35B_A3B)-Conversational_bnb_4bit.
+_KAGGLE_QWEN4_BNB_4BIT_TWO_T4_RESULTS = (
+    'On Kaggle\'s two T4s, `offload_layers = "auto"` spreads the decoder layers over both cards and keeps the rest in\n'
+    "host RAM, so fewer layers stream from host RAM than on one T4. A T4 trains in float16, so the first one or two\n"
+    "steps can log `grad_norm` as NaN: those optimizer steps are skipped while the loss scale settles, and training\n"
+    "continues normally after them."
+)
+
+
+def _apply_kaggle_qwen4_bnb_4bit_two_t4_rules(notebook_path, cells):
+    lower = os.path.basename(notebook_path).lower()
+    if not (lower.startswith("kaggle-") and "qwen4" in lower and "bnb_4bit" in lower):
+        return False
+    rules = [
+        (
+            'press "*Run all*" on a Tesla T4 **High-RAM** Google Colab Pro instance!',
+            'press "*Run all*" on a Kaggle notebook with the **GPU T4 x2** accelerator (both T4s are used)!',
+        ),
+        (
+            "### Training a 35B MoE from a pre-quantized 4-bit checkpoint, on a T4 with High-RAM",
+            "### Training a 35B MoE from a pre-quantized 4-bit checkpoint, on Kaggle's two T4s",
+        ),
+        (
+            "Pick a Colab **High-RAM** runtime (T4 High-RAM, 51 GB RAM). Two things make it fit one T4 (15 GB VRAM):",
+            "Pick the **GPU T4 x2** accelerator: two 15 GB T4s and about 31 GB of host RAM. Two things make it fit:",
+        ),
+        (
+            '* `offload_layers = "auto"` keeps as many decoder layers on the GPU as fit and streams the others from host RAM in\n  each step.',
+            '* `offload_layers = "auto"` places as many decoder layers as fit over both T4s and streams the others from host RAM\n  in each step.',
+        ),
+        ('os.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU\n', ""),
+        (
+            'offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM',
+            'offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM',
+        ),
+        ("which does not fit a T4.", "which does not fit a T4, nor Kaggle's two T4s."),
+    ]
+    changed = False
+    for cell in cells:
+        text = "".join(cell["source"]) if isinstance(cell["source"], list) else cell["source"]
+        new = text
+        for old, replacement in rules:
+            new = new.replace(old, replacement)
+        if new.startswith("On a Colab T4 High-RAM runtime, `offload_layers = \"auto\"`"):
+            new = _KAGGLE_QWEN4_BNB_4BIT_TWO_T4_RESULTS
+        if new != text:
+            cell["source"] = new.splitlines(keepends = True)
+            changed = True
+    return changed
+
+
 def update_notebook_sections(
     notebook_path,
     general_announcement,
@@ -5505,6 +5571,8 @@ def update_notebook_sections(
                                     installation = installation_qwen4_gguf_training_content
                         elif is_path_contains_any(notebook_path.lower(), ["qwen4_"]):
                             installation = installation_qwen4_content
+                            if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
+                                installation = installation_qwen4_kaggle_content
 
                         # DeepSeek-V4.1-Flash GGUF INSTALLATION.
                         if is_path_contains_any(notebook_path.lower(), [r"deepseek_v4\.1"]):
@@ -5836,6 +5904,8 @@ def update_notebook_sections(
         if is_intel_notebook and _apply_intel_cell_rules(notebook_path, notebook_content["cells"]):
             updated = True
         if _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, notebook_content["cells"]):
+            updated = True
+        if _apply_kaggle_qwen4_bnb_4bit_two_t4_rules(notebook_path, notebook_content["cells"]):
             updated = True
 
         if updated:
@@ -7498,6 +7568,7 @@ FSDP2_SINGLE_PROCESS = {
     "Qwen4_(35B_A3B)-Conversational_NF4.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
     "Qwen4_(35B_A3B)-Conversational_FP8.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
     "Qwen4_(35B_A3B)-Conversational_BF16.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-Conversational_bnb_4bit.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
 }
 
 # --mode auto default per script when the environment picks none (unlisted = native FSDP2).
@@ -7841,7 +7912,8 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S, Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS,
   Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL, Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL,
   Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL, Qwen4_(35B_A3B)-Conversational_NF4,
-  Qwen4_(35B_A3B)-Conversational_FP8 and Qwen4_(35B_A3B)-Conversational_BF16,
+  Qwen4_(35B_A3B)-Conversational_FP8, Qwen4_(35B_A3B)-Conversational_BF16 and
+  Qwen4_(35B_A3B)-Conversational_bnb_4bit,
   with their AMD- / Kaggle- /
   HuggingFace Course- variants. Forced onto 2 processes on a Kaggle 2x T4,
   OmniVoice_(0.6B)-TTS fails saving after training and Qwen3_(4B)-GRPO-Tool_Use hangs in
