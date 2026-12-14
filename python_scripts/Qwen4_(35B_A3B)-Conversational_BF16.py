@@ -54,6 +54,7 @@
 
 
 import os
+os.environ["UNSLOTH_FP16_INIT_SCALE"] = "8192" # fp16 GPUs (T4): start the loss scale lower so the first steps do not overflow
 os.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU
 
 from unsloth import FastLanguageModel

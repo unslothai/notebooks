@@ -71,6 +71,9 @@
 # In[ ]:
 
 
+import os
+os.environ["UNSLOTH_FP16_INIT_SCALE"] = "8192" # fp16 GPUs (T4): start the loss scale lower so the first steps do not overflow
+
 from unsloth import FastLanguageModel
 import torch
 

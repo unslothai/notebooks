@@ -5042,7 +5042,7 @@ def _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, cells):
             '* `offload_layers = "auto"` places as many decoder layers as fit over both T4s and streams the others from host RAM\n  in each step.',
         ),
         (
-            'import os\nos.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU\n\n',
+            'os.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU\n',
             "",
         ),
         (
