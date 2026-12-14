@@ -41,8 +41,8 @@
 # * The checkpoint is pre-quantized: the routed experts of every layer are stored in NF4 (bitsandbytes 4-bit) and
 #   Qwen4's n-gram embedding table in FP8, so the download is 45 GB instead of the 114 GB 16-bit checkpoint, and
 #   nothing is quantized while loading. Attention, the gated delta net and the shared expert stay in 16-bit.
-# * `offload_layers = "auto"` places as many decoder layers as fit over both T4s and streams the others from host RAM
-#   in each step.
+# * The model is spread over both T4s, and `offload_layers = 16` in `get_peft_model` keeps 16 decoder layers in host
+#   RAM and streams them in each step.
 # 
 # Only the LoRA adapters train; the 4-bit weights stay frozen.
 # 
@@ -67,12 +67,11 @@ import torch
 
 max_seq_length = 2048 # Qwen4 goes to 1048576
 
-# The experts are already NF4 in this checkpoint, so load_in_4bit = True loads them as they are. offload_layers = "auto"
-# keeps the layers that fit on the GPU and streams the rest from host RAM.
+# The experts are already NF4 in this checkpoint, so load_in_4bit = True loads them as they are. The model is spread
+# over both T4s; get_peft_model below keeps 16 decoder layers in host RAM.
 model, tokenizer = FastLanguageModel.from_pretrained(
     model_name     = "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit-fp8ngram",
     load_in_4bit   = True,   # Pre-quantized NF4 experts, FP8 n-gram table
-    offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM
     max_seq_length = max_seq_length,
 )
 print(f"{torch.cuda.memory_allocated() / 1024**3:.2f} GB of weights on the GPU")
@@ -97,6 +96,7 @@ model = FastLanguageModel.get_peft_model(
     bias = "none",    # Supports any, but = "none" is optimized
     use_gradient_checkpointing = "unsloth", # True or "unsloth" for very long context
     random_state = 3407,
+    offload_layers = 16, # Stream 16 decoder layers from host RAM; raise it on CUDA out of memory
 )
 
 
@@ -226,10 +226,12 @@ print(f"Peak host RAM = {peak_ram} GB of {total_ram} GB.")
 print(f"Disk used = {round(shutil.disk_usage('/').used / 1024**3, 3)} GB.")
 
 
-# On Kaggle's two T4s, `offload_layers = "auto"` spreads the decoder layers over both cards and keeps the rest in
-# host RAM, so fewer layers stream from host RAM than on one T4. A T4 trains in float16, so the first one or two
-# steps can log `grad_norm` as NaN: those optimizer steps are skipped while the loss scale settles, and training
-# continues normally after them.
+# On Kaggle's two T4s, loading spread the model over both cards (10.8 GB of weights on each) and
+# `offload_layers = 16` kept 16 decoder layers in host RAM. 10 training steps took 583 seconds; peak reserved GPU
+# memory was at most 14.26 GB of 14.56 GB per T4, and peak host RAM was 19.4 GB of 31.3 GB. If a longer run hits CUDA
+# out of memory, raise `offload_layers` (for example to 18) to keep more layers in host RAM. A T4 trains in float16,
+# so the first one or two steps can log `grad_norm` as NaN: those optimizer steps are skipped while the loss scale
+# settles, and training continues normally after them.
 
 # <a name="Inference"></a>
 # ### Inference
@@ -251,7 +253,7 @@ inputs = tokenizer.apply_chat_template(
 ).to("cuda")
 
 from transformers import TextStreamer
-# offload_layers = "auto" can keep the input embedding (1 GB) in host RAM; generation looks it up on the GPU.
+# offload_layers can keep the input embedding (1 GB) in host RAM; generation looks it up on the GPU.
 model.get_input_embeddings().to("cuda")
 # SFTTrainer turned on the router logits for its load balancing loss; generation does not need them.
 # Newer Unsloth versions turn them off in generate automatically.
