@@ -5084,12 +5084,11 @@ def _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, cells):
 
 
 _KAGGLE_QWEN4_BNB_4BIT_TWO_T4_RESULTS = (
-    "On Kaggle's two T4s, loading spread the model over both cards (10.8 GB of weights on each) and\n"
-    "`offload_layers = 16` kept 16 decoder layers in host RAM. 10 training steps took 583 seconds; peak reserved GPU\n"
-    "memory was at most 14.26 GB of 14.56 GB per T4, and peak host RAM was 19.4 GB of 31.3 GB. If a longer run hits CUDA\n"
-    "out of memory, raise `offload_layers` (for example to 18) to keep more layers in host RAM. A T4 trains in float16,\n"
-    "so the first one or two steps can log `grad_norm` as NaN: those optimizer steps are skipped while the loss scale\n"
-    "settles, and training continues normally after them."
+    'On Kaggle\'s two T4s, `offload_layers = "auto"` spread the model over both cards and kept 8 of the 40 decoder layers\n'
+    "in host RAM once the LoRA adapters were known (11 while loading). 10 training steps took 607 seconds; peak reserved\n"
+    "GPU memory was 11.7 GB on the first T4 and 13.3 GB on the second (of 14.56 GB each), and peak host RAM was 21.1 GB\n"
+    "of 31.3 GB. A T4 trains in float16, so the first one or two steps can log `grad_norm` as NaN: those optimizer steps\n"
+    "are skipped while the loss scale settles, and training continues normally after them."
 )
 
 
@@ -5112,21 +5111,23 @@ def _apply_kaggle_qwen4_bnb_4bit_two_t4_rules(notebook_path, cells):
         ),
         (
             '* `offload_layers = "auto"` keeps as many decoder layers on the GPU as fit and streams the others from host RAM in\n  each step.',
-            "* The model is spread over both T4s, and `offload_layers = 16` in `get_peft_model` keeps 16 decoder layers in host\n"
-            "  RAM and streams them in each step.",
+            '* `offload_layers = "auto"` places as many decoder layers as fit over both T4s and streams the others from host RAM\n  in each step.',
         ),
         ('os.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU\n', ""),
         (
             'offload_layers = "auto"\n# keeps the layers that fit on the GPU and streams the rest from host RAM.\n',
-            "The model is spread\n# over both T4s; get_peft_model below keeps 16 decoder layers in host RAM.\n",
+            'offload_layers = "auto"\n# spreads the layers that fit over both T4s and streams the rest from host RAM.\n',
         ),
-        # from_pretrained refuses an integer offload_layers on a model spread over two GPUs: get_peft_model takes it.
-        ('    offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM\n', ""),
         (
-            "    random_state = 3407,\n)",
-            "    random_state = 3407,\n    offload_layers = 16, # Stream 16 decoder layers from host RAM; raise it on CUDA out of memory\n)",
+            'offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM',
+            'offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM',
         ),
-        ('# offload_layers = "auto" can keep the input embedding', "# offload_layers can keep the input embedding"),
+        # The Kaggle install takes unsloth from git main, which decodes with an input embedding left in host RAM.
+        (
+            '# offload_layers = "auto" can keep the input embedding (1 GB) in host RAM; generation looks it up on the GPU.\n'
+            'model.get_input_embeddings().to("cuda")\n',
+            "",
+        ),
         ("which does not fit a T4.", "which does not fit a T4, nor Kaggle's two T4s."),
     ]
     changed = False
