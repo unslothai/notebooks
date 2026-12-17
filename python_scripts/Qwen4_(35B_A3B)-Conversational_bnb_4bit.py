@@ -253,11 +253,6 @@ inputs = tokenizer.apply_chat_template(
 ).to("cuda")
 
 from transformers import TextStreamer
-# offload_layers = "auto" can keep the input embedding (1 GB) in host RAM; generation looks it up on the GPU.
-model.get_input_embeddings().to("cuda")
-# SFTTrainer turned on the router logits for its load balancing loss; generation does not need them.
-# Newer Unsloth versions turn them off in generate automatically.
-model.config.get_text_config().output_router_logits = False
 _ = model.generate(
     **inputs,
     max_new_tokens = 128,

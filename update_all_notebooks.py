@@ -5124,12 +5124,6 @@ def _apply_kaggle_qwen4_bnb_4bit_two_t4_rules(notebook_path, cells):
             'offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM',
             'offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM',
         ),
-        # The Kaggle install takes unsloth from git main, which decodes with an input embedding left in host RAM.
-        (
-            '# offload_layers = "auto" can keep the input embedding (1 GB) in host RAM; generation looks it up on the GPU.\n'
-            'model.get_input_embeddings().to("cuda")\n',
-            "",
-        ),
         ("which does not fit a T4.", "which does not fit a T4, nor Kaggle's two T4s."),
     ]
     changed = False
