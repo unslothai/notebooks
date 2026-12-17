@@ -349,12 +349,14 @@ installation_content = update_or_append_pip_install(
     PIN_TRL,
 )
 
+# Not the cu128 index: next to Kaggle's resident torch it installs an mslk whose
+# library fails to load; install-kernels matches the resident torch and CUDA.
 installation_kaggle_content = """%%capture
 import os
 
 !pip install pip3-autoremove
-!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128
 !pip install unsloth
+!unsloth install-kernels xformers
 !pip install --no-deps --upgrade "torchao>=0.16.0"
 !pip install --upgrade transformers "huggingface_hub>=0.34.0" "datasets==4.3.0"
 """
@@ -1076,9 +1078,9 @@ installation_qwen3_8_content = update_or_append_pip_install(
     "transformers",
     "!pip install transformers==5.15.1",
 )
-# Written out rather than derived from installation_kaggle_content. That one opens
-# with `pip install torch torchvision torchaudio xformers --index-url .../cu128`,
-# which replaces Kaggle's entire preinstalled torch stack; on a T4 x2 kernel that
+# Written out rather than derived from installation_kaggle_content. That one used
+# to open with `pip install torch torchvision torchaudio xformers --index-url .../cu128`,
+# which replaced Kaggle's entire preinstalled torch stack; on a T4 x2 kernel that
 # spent 20 minutes and then left `import unsloth` failing. The GRPO Kaggle
 # notebooks use uv and leave Kaggle's torch alone, which is what works there.
 installation_qwen3_8_kaggle_content = """%%capture
