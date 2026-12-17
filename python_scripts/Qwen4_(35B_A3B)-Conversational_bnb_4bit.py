@@ -71,7 +71,7 @@ max_seq_length = 2048 # Qwen4 goes to 1048576
 # The experts are already NF4 in this checkpoint, so load_in_4bit = True loads them as they are. offload_layers = "auto"
 # keeps the layers that fit on the GPU and streams the rest from host RAM.
 model, tokenizer = FastLanguageModel.from_pretrained(
-    model_name     = "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit-fp8ngram",
+    model_name     = "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit",
     load_in_4bit   = True,   # Pre-quantized NF4 experts, FP8 n-gram table
     offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM
     max_seq_length = max_seq_length,
