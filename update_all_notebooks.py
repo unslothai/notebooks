@@ -349,11 +349,8 @@ installation_content = update_or_append_pip_install(
     PIN_TRL,
 )
 
-# Kaggle keeps its preinstalled torch (2.11.0+cu130 today). Installing xformers
-# from the cu128 index next to it pulled an mslk built for CUDA 12.8, whose
-# library needs libnvrtc.so.12 and fails to load, so xformers never ran there.
-# `unsloth install-kernels xformers` picks the xformers + mslk wheels matching
-# the resident torch and CUDA, the same command the Colab cells run.
+# Not the cu128 index: next to Kaggle's resident torch it installs an mslk whose
+# library fails to load; install-kernels matches the resident torch and CUDA.
 installation_kaggle_content = """%%capture
 import os
 
