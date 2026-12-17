@@ -70,7 +70,7 @@ max_seq_length = 2048 # Qwen4 goes to 1048576
 # The experts are already NF4 in this checkpoint, so load_in_4bit = True loads them as they are. offload_layers = "auto"
 # spreads the layers that fit over both T4s and streams the rest from host RAM.
 model, tokenizer = FastLanguageModel.from_pretrained(
-    model_name     = "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit-fp8ngram",
+    model_name     = "danielhanchen/Qwen4-35B-A3B-unsloth-bnb-4bit",
     load_in_4bit   = True,   # Pre-quantized NF4 experts, FP8 n-gram table
     offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM
     max_seq_length = max_seq_length,
@@ -252,9 +252,6 @@ inputs = tokenizer.apply_chat_template(
 ).to("cuda")
 
 from transformers import TextStreamer
-# SFTTrainer turned on the router logits for its load balancing loss; generation does not need them.
-# Newer Unsloth versions turn them off in generate automatically.
-model.config.get_text_config().output_router_logits = False
 _ = model.generate(
     **inputs,
     max_new_tokens = 128,
