@@ -110,6 +110,7 @@ model, processor = FastModel.from_pretrained(
 )
 print(type(model).__name__, type(processor).__name__)
 
+model.generation_config.max_length = None  # Generation sets max_new_tokens below.
 decoder_devices = {
     p.device for name, p in model.named_parameters() if "language_model.layers." in name
 }

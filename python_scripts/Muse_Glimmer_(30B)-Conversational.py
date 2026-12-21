@@ -104,6 +104,7 @@ model, tokenizer = FastModel.from_pretrained(
     max_seq_length = max_seq_length,
 )
 
+model.generation_config.max_length = None  # Generation sets max_new_tokens below.
 decoder_devices = {
     p.device for name, p in model.named_parameters() if "language_model.layers." in name
 }

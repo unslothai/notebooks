@@ -422,7 +422,7 @@ print("\ngold answer:", dataset[0]["answer"])
 #    system prompt asked for. This is the shaping term that gets the model moving early.
 # 3. `answer_is_correct` is the real objective: does the number match the gold answer.
 # 
-# The magnitudes are deliberately ordered so that being correct dominates being tidy.
+# When both answers are correct, a small bonus favors the shorter solution. It is at most 0.1 points, compared with 4 points for correctness. Set `LENGTH_BONUS` to zero to turn it off.
 
 # In[ ]:
 
@@ -458,6 +458,7 @@ def answer_is_a_number(completion_ids, **kwargs):
             scores.append(-0.5)
     return scores
 
+LENGTH_BONUS = 0.1
 PRINT_EVERY = 5
 _printed = 0
 
@@ -469,7 +470,8 @@ def answer_is_correct(completion_ids, answer, **kwargs):
         reasoning, reply = split_channels(text)
         got = reply.replace(",", "")
         correct = bool(IS_NUMERIC.fullmatch(reply)) and abs(float(got) - float(gold)) < 1e-6
-        scores.append(4.0 if correct else -0.5)
+        bonus = LENGTH_BONUS * (1 - len(completion) / max_completion_length)
+        scores.append(4.0 + bonus if correct else -0.5)
         if _printed % PRINT_EVERY == 0:
             print("-" * 60)
             print("reasoning:", reasoning[:300])
@@ -563,10 +565,10 @@ training_args = GRPOConfig(
 
 # And now the trainer. The column everyone watches is `reward`, and it should climb, but on this task
 # the more informative one is **`frac_reward_zero_std`**. GRPO learns from the spread of rewards inside
-# a group. If all four rollouts of a prompt score the same, the advantage is exactly zero and that step
+# a group. If all rollouts of a prompt score the same, the advantage is exactly zero and that step
 # teaches the model nothing, however long it took to generate.
 # 
-# That is not hypothetical here. Over a 10 step run every single group agreed with itself:
+# The following 10-step run used the original reward without the length bonus. Every group tied.
 # 
 # | step | reward | reward_std | clipped | step time |
 # |---|---|---|---|---|

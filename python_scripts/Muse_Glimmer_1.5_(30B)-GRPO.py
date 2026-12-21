@@ -188,6 +188,8 @@ print(max_completion_length, "tokens per completion")
 # Decode the raw completion IDs with special tokens intact. A final answer starts on the `to=user` channel, either immediately after the prompt or following an intermediate message. Reject incomplete turns and multiple answers.
 # 
 # For Sudoku, changing a clue incurs a penalty. A grid that preserves every clue earns partial credit for each valid row, column and box, minus the fraction of blanks left unfilled. A complete solution earns 4 points.
+# 
+# For math, correct answers earn 4 points and up to 0.1 extra for a shorter solution. This helps when both rollouts solve the problem. Set `LENGTH_BONUS` to zero to turn it off. We track the solve rate before adding the bonus.
 
 # In[ ]:
 
@@ -225,11 +227,17 @@ def score(reply, problem, answer):
         return -1.0
     return 4.0 if abs(float(reply.replace(",", "")) - float(answer)) < 1e-6 else -0.5
 
+LENGTH_BONUS = 0.1
+
 def reward(completion_ids, problem, answer, log_metric, **kwargs):
     replies = [final_answer(ids) for ids in completion_ids]
     scores = [score(*row) for row in zip(replies, problem, answer)]
     log_metric("reply_rate", sum(map(bool, replies)) / len(replies))
     log_metric("solved", scores.count(4.0) / len(scores))
+    if TASK == "math":
+        for i, ids in enumerate(completion_ids):
+            if scores[i] == 4.0:
+                scores[i] += LENGTH_BONUS * (1 - len(ids) / max_completion_length)
     return scores
 
 
