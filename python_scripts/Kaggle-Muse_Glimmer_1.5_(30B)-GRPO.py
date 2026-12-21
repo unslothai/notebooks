@@ -9,11 +9,11 @@
 # 
 # You will learn how to do [data prep](#Data), how to [train](#Train), how to [run the model](#Inference), and how to save it.
 
-# ## Train Muse Glimmer 1.5 (30B) to solve Sudoku with GRPO
+# ## Train Muse Glimmer 1.5 (30B) with GRPO
 # 
-# On Kaggle, enable Internet and choose **GPU T4 ×2**. The two cards hold one copy of the [4-bit model](https://huggingface.co/unsloth/Muse-Glimmer-1.5-30B-unsloth-bnb-4bit). You can also use a single A100 with at least 40 GB.
+# On Kaggle, select **GPU T4 ×2** and enable Internet. On Colab, use an A100 with at least 40 GB.
 # 
-# We'll generate puzzles, check the answer against the original clues and all 27 Sudoku constraints, then compare held-out predictions before and after training. To try the original DeepScaleR math task instead, change `TASK` below.
+# Use `TASK = "sudoku"` for Sudoku or `TASK = "math"` for [DeepScaleR](https://huggingface.co/datasets/agentica-org/DeepScaleR-Preview-Dataset).
 
 # # ### Installation
 # 
@@ -25,7 +25,7 @@
 
 # ### Load Muse Glimmer 1.5
 # 
-# The output head scores 202,048 tokens. On two T4s we limit each log-softmax chunk to 128 rows and reserve space on the head's GPU for both completions during backward. Set the chunk size before importing Unsloth.
+# Set the chunk size before importing Unsloth to limit GPU memory use.
 
 # In[ ]:
 
