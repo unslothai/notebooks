@@ -1156,6 +1156,16 @@ assert "transformers==5.24.0" in installation_inkling2_kaggle_content
 assert "trl==1.15.0" in installation_inkling2_kaggle_content
 assert '"datasets>=4.7.0,<5.0.0"' in installation_inkling2_kaggle_content
 
+# Transformers PR 52262 adds 1.5 image positions and fourfold video compression.
+def muse_glimmer_15_installation(path):
+    text = installation_inkling2_kaggle_content if "kaggle" in path else installation_inkling2_content
+    transformers = "transformers==5.15.0"
+    if "-vision" in path or "-multimodal" in path:
+        transformers = "https://github.com/huggingface/transformers/archive/db29288bb61f29535a855fa8611cf7c6d4b2c74e.zip"
+    if "-multimodal" in path:
+        text += "!pip install torchcodec\n"
+    return text.replace("transformers==5.24.0", transformers).replace("trl==1.15.0", "trl==1.9.2")
+
 # GGUF training (`gguf_packed = True`: LoRA on a GGUF whose blocks stay packed).
 # transformers 5.18.0 exactly: it is the first release whose GGUF quantizer can keep
 # the blocks packed, and the newest unsloth_zoo allows (<= 5.18.0). The `gguf`
@@ -1888,6 +1898,10 @@ README_MODEL_NAME_OVERRIDES = {
 
 # Colab-only Model-column prefix for nb/ notebooks needing more than a free T4 (Kaggle T4 has ~29 GB RAM).
 README_COLAB_TIER_LABELS = {
+    "Muse_Glimmer_1.5_(30B)-Conversational.ipynb": "A100",
+    "Muse_Glimmer_1.5_(30B)-GRPO.ipynb": "A100",
+    "Muse_Glimmer_1.5_(30B)-Vision.ipynb": "A100",
+    "Muse_Glimmer_1.5_(30B)-Multimodal.ipynb": "A100",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "T4 High-RAM",
     "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "T4 High-RAM",
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "L4",
@@ -1900,6 +1914,8 @@ README_COLAB_TIER_LABELS = {
 # basename. Fills the Type for notebooks whose filename carries no task keyword,
 # or blanks it where the Model name already carries the task.
 README_TYPE_OVERRIDES = {
+    "Muse_Glimmer_(30B)-GRPO.ipynb": "DeepScaleR Math",
+    "Muse_Glimmer_1.5_(30B)-Multimodal.ipynb": "Video and Image",
     "CodeForces-cot-Finetune_for_Reasoning_on_CodeForces.ipynb": "",
     # Embeddings
     "All_MiniLM_L6_v2.ipynb": "Embeddings",
@@ -5507,7 +5523,9 @@ def update_notebook_sections(
                                 installation = installation_liquid_lfm2_content
 
                         # MUSE GLIMMER INSTALLATION
-                        if is_path_contains_any(notebook_path.lower(), ["muse_glimmer"]):
+                        if "muse_glimmer_1.5_" in notebook_path.lower():
+                            installation = muse_glimmer_15_installation(notebook_path.lower())
+                        elif is_path_contains_any(notebook_path.lower(), ["muse_glimmer"]):
                             if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
                                 installation = installation_muse_glimmer_kaggle_content
                             else:
@@ -7588,6 +7606,10 @@ MULTI_GPU_MODE = {
     "Muse_Glimmer_(30B)-Vision.py": ("split", _SPLIT_BIG_4BIT),
     "Muse_Glimmer_(30B)-GRPO.py": ("split", _SPLIT_BIG_4BIT),
     "Muse_Glimmer_(30B)-Multimodal.py": ("split", _SPLIT_BIG_4BIT),
+    "Muse_Glimmer_1.5_(30B)-Conversational.py": ("split", _SPLIT_BIG_4BIT),
+    "Muse_Glimmer_1.5_(30B)-Vision.py": ("split", _SPLIT_BIG_4BIT),
+    "Muse_Glimmer_1.5_(30B)-GRPO.py": ("split", _SPLIT_BIG_4BIT),
+    "Muse_Glimmer_1.5_(30B)-Multimodal.py": ("split", _SPLIT_BIG_4BIT),
     "Inkling_2_Mini_(26B)-Conversational.py": ("split", _SPLIT_BIG_4BIT),
     "Inkling_2_Mini_(26B)-GRPO.py": ("split", _SPLIT_BIG_4BIT),
     "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.py": (
