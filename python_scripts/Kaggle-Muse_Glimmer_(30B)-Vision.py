@@ -92,8 +92,15 @@
 # In[ ]:
 
 
+import os
 from unsloth import FastModel
 import torch
+
+on_kaggle = "KAGGLE_KERNEL_RUN_TYPE" in os.environ or os.path.isdir("/kaggle/working")
+if on_kaggle and torch.cuda.device_count() != 2:
+    raise RuntimeError("Select GPU T4 x2 in Kaggle settings and restart the session.")
+for i in range(torch.cuda.device_count()):
+    print(i, torch.cuda.get_device_name(i))
 
 max_seq_length = 1024
 
@@ -102,6 +109,13 @@ model, processor = FastModel.from_pretrained(
     max_seq_length = max_seq_length,
 )
 print(type(model).__name__, type(processor).__name__)
+
+decoder_devices = {
+    p.device for name, p in model.named_parameters() if "language_model.layers." in name
+}
+print("Decoder devices", decoder_devices)
+if on_kaggle and decoder_devices != {torch.device("cuda:0"), torch.device("cuda:1")}:
+    raise RuntimeError("Expected the decoder to be split across both Kaggle GPUs.")
 
 
 # Muse Glimmer registers as an image-text-to-text model, so `AutoModelForCausalLM` will not load it.

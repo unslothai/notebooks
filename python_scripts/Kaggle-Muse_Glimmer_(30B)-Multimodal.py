@@ -102,8 +102,15 @@
 # In[ ]:
 
 
+import os
 from unsloth import FastModel
 import torch
+
+on_kaggle = "KAGGLE_KERNEL_RUN_TYPE" in os.environ or os.path.isdir("/kaggle/working")
+if on_kaggle and torch.cuda.device_count() != 2:
+    raise RuntimeError("Select GPU T4 x2 in Kaggle settings and restart the session.")
+for i in range(torch.cuda.device_count()):
+    print(i, torch.cuda.get_device_name(i))
 
 max_seq_length = 2048
 
@@ -112,6 +119,13 @@ model, processor = FastModel.from_pretrained(
     max_seq_length = max_seq_length,
 )
 print(type(model).__name__, type(processor).__name__)
+
+decoder_devices = {
+    p.device for name, p in model.named_parameters() if "language_model.layers." in name
+}
+print("Decoder devices", decoder_devices)
+if on_kaggle and decoder_devices != {torch.device("cuda:0"), torch.device("cuda:1")}:
+    raise RuntimeError("Expected the decoder to be split across both Kaggle GPUs.")
 
 
 # `MuseGlimmerProcessor` holds a `MuseGlimmerImageProcessor` and a `MuseGlimmerVideoProcessor`. There is no feature
@@ -167,46 +181,35 @@ model.print_trainable_parameters()
 # <a name="Data"></a>
 # ### Data Prep
 # 
-# We use [XinNUS/Temporal_Caption_Bench](https://huggingface.co/datasets/XinNUS/Temporal_Caption_Bench),
-# 2267 short clips of 3 to 12 seconds with human written descriptions of what happens in them. It is
-# CC-BY-4.0 and about 670 MB, so it downloads in a minute or so.
-# 
-# Each row gives us two training examples:
-# 
-# - the **clip**, asked for a description of what happens over time
-# - a **single frame** from the middle of the clip, asked for a description of that still image
-# 
-# That exercises `<|video|>` and `<|patch|>` in the same run, on the same real data.
+# We use 64 clips from the [MSR-VTT training split](https://huggingface.co/datasets/VLM2Vec/MSR-VTT) ([Xu et al., 2016](https://openaccess.thecvf.com/content_cvpr_2016/html/Xu_MSR-VTT_A_Large_CVPR_2016_paper.html)). Each clip has several English captions. We download only the MP4s in our sample and reserve the last clip for evaluation.
 
 # In[ ]:
 
 
-from datasets import load_dataset, Video
+import json
+from huggingface_hub import hf_hub_download
+from pathlib import Path
 
-# This dataset stores one mp4 per clip, so it is 2268 small files rather than a few
-# shards. It is only 0.62 GiB in total, but fetched one at a time on a free cloud
-# runtime the round trips alone can outlast the cell timeout. num_proc pulls them in
-# parallel. The slice keeps the download honest: 64 clips is plenty to fine-tune on.
-dataset = load_dataset(
-    "XinNUS/Temporal_Caption_Bench", split = "train[:64]", num_proc = 8,
-)
-# decode = False keeps the raw mp4 path, which is what we hand to the video processor.
-dataset = dataset.cast_column("video", Video(decode = False))
-dataset
+def download(filename):
+    return hf_hub_download(
+        "VLM2Vec/MSR-VTT", filename, repo_type = "dataset",
+        revision = "947b139d0c591235a3f311e45a31a88461bad0d2",
+    )
+
+annotations = Path(download("msrvtt_train_7k.json"))
+dataset = json.loads(annotations.read_text(encoding = "utf-8"))[:64]
+for row in dataset:
+    row["path"] = download("raw_videos/" + row["video"])
 
 
 # In[ ]:
 
 
-row = dataset[0]
-print("query:", row["query"])
-print("clip:", row["video"]["path"])
-print("duration:", round(row["duration"], 1), "seconds")
-for fact in row["facts"][:3]:
-    print(" -", fact["tag"], "|", fact["text"])
+print(dataset[0]["video"])
+print(dataset[0]["caption"][:3])
 
 
-# The `shared` facts are the ones every annotator agreed on, so we use those as the caption.
+# We use the first caption for each clip and ask for a short description. For half the clips we also use the middle frame as an image with the same caption.
 
 # In[ ]:
 
@@ -218,8 +221,7 @@ VIDEO_INSTRUCTION = "Describe what happens in this video."
 IMAGE_INSTRUCTION = "Describe what you see in this image."
 
 def caption_of(row):
-    shared = " ".join(f["text"] for f in row["facts"] if f["tag"] == "shared")
-    return shared or " ".join(f["text"] for f in row["facts"])
+    return row["caption"][0]
 
 def middle_frame(path):
     decoder = VideoDecoder(path)
@@ -229,7 +231,7 @@ def middle_frame(path):
 def video_example(row):
     return {"messages": [
         {"role": "user", "content": [
-            {"type": "video", "video": row["video"]["path"]},
+            {"type": "video", "video": row["path"]},
             {"type": "text",  "text": VIDEO_INSTRUCTION},
         ]},
         {"role": "assistant", "content": [{"type": "text", "text": caption_of(row)}]},
@@ -238,7 +240,7 @@ def video_example(row):
 def image_example(row):
     return {"messages": [
         {"role": "user", "content": [
-            {"type": "image", "image": middle_frame(row["video"]["path"])},
+            {"type": "image", "image": middle_frame(row["path"])},
             {"type": "text",  "text": IMAGE_INSTRUCTION},
         ]},
         {"role": "assistant", "content": [{"type": "text", "text": caption_of(row)}]},
@@ -491,7 +493,7 @@ messages = [
 ]
 inputs = processor(
     text = [muse_glimmer_prompt(messages)],
-    videos = [[test_row["video"]["path"]]],
+    videos = [[test_row["path"]]],
     fps = VIDEO_FPS,
     add_special_tokens = False,
     return_tensors = "pt",
@@ -511,7 +513,7 @@ print("\nReference caption:", caption_of(test_row))
 
 from IPython.display import display
 
-test_frame = middle_frame(test_row["video"]["path"])
+test_frame = middle_frame(test_row["path"])
 display(test_frame)
 
 messages = [

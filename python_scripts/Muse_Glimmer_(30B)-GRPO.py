@@ -92,12 +92,8 @@
 # Muse Glimmer needs transformers 5.15.0. Run before anything imports transformers
 # get_ipython().system('pip install -q "transformers==5.15.0"')
 
-import transformers
-print("transformers:", transformers.__version__)
-assert transformers.__version__ == "5.15.0", transformers.__version__
-from transformers import AutoConfig
-_cfg = AutoConfig.from_pretrained("unsloth/Muse-Glimmer-30B-unsloth-bnb-4bit")
-print("architecture available:", _cfg.model_type)
+from importlib.metadata import version
+assert version("transformers") == "5.15.0"
 
 
 # ### Which repo to load
@@ -157,7 +153,10 @@ lora_rank  = 8      # Larger rank = smarter, but slower and more memory
 
 # Size the run from the hardware. On 2 x 16 GB, 3072 tokens needs 7.57 GiB free on
 # the head's card and is refused; 1536 needs 4.10 GiB and fits
-_n    = max(torch.cuda.device_count(), 1)
+_n    = torch.cuda.device_count()
+on_kaggle = "KAGGLE_KERNEL_RUN_TYPE" in os.environ or os.path.isdir("/kaggle/working")
+if not _n or (on_kaggle and _n != 2):
+    raise RuntimeError("Select GPU T4 x2 in Kaggle settings and restart the session.")
 _gib  = min(torch.cuda.get_device_properties(i).total_memory
             for i in range(_n)) / 2**30
 _big  = _gib >= 39
@@ -178,7 +177,10 @@ model, tokenizer = FastModel.from_pretrained(
     # two cards, the embedding offload -- is now decided automatically.
     device_map_planner_kwargs = {"retained_rows": BATCH_SIZE * max_seq_length},
 )
-print(model.config.model_type, type(model).__name__)
+devices = {p.device for name, p in model.named_parameters() if "language_model.layers." in name}
+print(model.config.model_type, type(model).__name__, devices)
+if on_kaggle and devices != {torch.device("cuda:0"), torch.device("cuda:1")}:
+    raise RuntimeError("Expected the decoder to be split across both Kaggle GPUs.")
 
 
 # One thing has to be corrected before anything else. Muse Glimmer has two end tokens. `<|eot|>` ends a turn
@@ -198,6 +200,7 @@ print(model.config.model_type, type(model).__name__)
 _text_tokenizer = getattr(tokenizer, "tokenizer", tokenizer)
 print("eos before:", _text_tokenizer.eos_token, _text_tokenizer.eos_token_id)
 _text_tokenizer.eos_token = "<|eot|>"
+model.generation_config.max_length = None  # Use the rollout budget for generation.
 print("eos after :", _text_tokenizer.eos_token, _text_tokenizer.eos_token_id)
 
 # keep the model's own generation config listing both, so plain model.generate() also stops
@@ -271,51 +274,27 @@ print("ANSWER_SUFFIX =", repr(ANSWER_SUFFIX))
 #  to=self<|message|>48 / 2 = 24, and 48 + 24 = 72.<|eom|><|start|>assistant to=user<|message|>72<|eot|>
 # ```
 # 
-# There is one wrinkle that matters for the reward functions. TRL decodes completions with
-# `skip_special_tokens=True` before handing them to us, and `<|start|>`, `<|message|>`, `<|eom|>` and
-# `<|eot|>` are all registered as special tokens. So what a reward function actually receives is the
-# same string with the markers removed:
-# 
-# ```
-#  to=selfLet me work it out. 48 / 2 = 24, and 48 + 24 = 72.assistant to=user72
-# ```
-# 
-# The `to=self` and `to=user` recipients survive, because they are ordinary text rather than special
-# tokens. That is enough to split the channels reliably. The helper below handles both forms, so it
-# keeps working if you ever decode the rollouts yourself with the markers left in.
+# The reward functions decode `completion_ids` with the channel markers intact. This also works when TRL parses the assistant message and returns only its content. We score only complete replies to the user.
 
 # In[ ]:
 
 
-RECIPIENT_USER = ANSWER_PREFIX.split("to=")[1].split("<|message|>")[0].strip()  # "user"
-USER_CHANNEL   = "to=" + RECIPIENT_USER
-print("splitting the reply channel on", repr(USER_CHANNEL))
-
 def split_channels(text):
-    """Return (reasoning, answer): the reply follows the last to=user marker."""
-    if text is None: return "", ""
-    idx = text.rfind(USER_CHANNEL)
-    if idx == -1:
-        return text.strip(), ""          # never opened a reply channel
-    reasoning = text[:idx]
-    answer    = text[idx + len(USER_CHANNEL):]
-    # drop whatever markup is left over on either side
-    for marker in ("<|message|>", "<|eom|>", "<|eot|>", "<|start|>", "assistant", "to=self"):
-        reasoning = reasoning.replace(marker, " ")
-    answer = answer.replace("<|message|>", "")
-    for marker in ("<|eom|>", "<|eot|>", "<|start|>"):
-        answer = answer.split(marker)[0]
-    return reasoning.strip(), answer.strip()
+    turns = ("<|start|>assistant" + text).strip().split("<|eom|>")
+    reasoning = "\n".join(turns[:-1]).replace("<|start|>assistant to=self<|message|>", "").strip()
+    last = turns[-1].strip()
+    if any(ANSWER_PREFIX in part for part in turns[:-1]):
+        return reasoning, ""
+    if not last.startswith(ANSWER_PREFIX) or not last.endswith(ANSWER_SUFFIX):
+        return reasoning, ""
+    reply = last[len(ANSWER_PREFIX):-len(ANSWER_SUFFIX)].strip()
+    return reasoning, "" if "<|" in reply else reply
 
-# sanity check on both decodings of the same completion
-_with    = " to=self<|message|>48/2 = 24, 48+24 = 72.<|eom|>" + ANSWER_PREFIX + "72" + ANSWER_SUFFIX
-# tokenizer is a MuseGlimmerProcessor, so text is passed by keyword
-_ids     = tokenizer(text = _with, add_special_tokens = False)["input_ids"]
-if len(_ids) and isinstance(_ids[0], (list, tuple)): _ids = _ids[0]
-_without = tokenizer.decode(_ids, skip_special_tokens = True)
-print("markers kept   ->", split_channels(_with))
-print("markers dropped ->", split_channels(_without))
-assert split_channels(_with)[1] == "72" and split_channels(_without)[1] == "72"
+_with = " to=self<|message|>48/2 = 24, 48+24 = 72.<|eom|>" + ANSWER_PREFIX + "72" + ANSWER_SUFFIX
+assert split_channels(_with)[1] == "72"
+assert split_channels(" to=user<|message|>72<|eot|>")[1] == "72"
+assert not split_channels(" to=self<|message|>reply to=user 72<|eot|>")[1]
+assert not split_channels(" to=user<|message|>72")[1]
 
 
 # ### Data prep
@@ -328,9 +307,7 @@ assert split_channels(_with)[1] == "72" and split_channels(_without)[1] == "72"
 # The Muse Glimmer chat template also takes a `reasoning_strength`, which it renders into the system turn as
 # a `Reasoning strength: ...` line. It defaults to `high`, and on high the model will happily spend
 # several hundred tokens restating the question before it answers. We set it to `low`, which is the
-# same trick the gpt-oss RL notebook uses with `reasoning_effort`. TRL passes anything you put in a
-# `chat_template_kwargs` column straight through to `apply_chat_template`, so it travels with the
-# dataset.
+# same setting as the inference examples below. We pass it through `GRPOConfig.chat_template_kwargs` so the trainer renders every rollout with low reasoning strength.
 
 # In[ ]:
 
@@ -346,10 +323,10 @@ SYSTEM_PROMPT = (
     "final answer as a bare number and nothing else. No units, no words, no working out in the reply."
 )
 
-IS_NUMERIC = re.compile(r"^-?\d+(?:\.\d+)?$")
+IS_NUMERIC = re.compile(r"^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$")
 
 raw = load_dataset("agentica-org/DeepScaleR-Preview-Dataset", split = "train")
-raw = raw.filter(lambda x: IS_NUMERIC.match(str(x["answer"]).strip().replace(",", "")) is not None)
+raw = raw.filter(lambda x: IS_NUMERIC.match(str(x["answer"]).strip()) is not None)
 print("problems with a plain numeric answer:", len(raw))
 
 dataset = raw.map(lambda x: {
@@ -358,8 +335,6 @@ dataset = raw.map(lambda x: {
         {"role": "user",   "content": x["problem"]},
     ],
     "answer": str(x["answer"]).strip().replace(",", ""),
-    # "low" keeps the private reasoning short enough to fit max_completion_length
-    "chat_template_kwargs": {"reasoning_strength": REASONING_STRENGTH},
 }, remove_columns = raw.column_names)
 
 print(dataset[0]["prompt"][1]["content"][:400])
@@ -456,14 +431,12 @@ import re
 
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
-def _completion_text(completion):
-    if isinstance(completion, list):
-        return completion[0]["content"] if completion else ""
-    return completion
+def _completion_text(ids):
+    return _text_tokenizer.decode(ids, skip_special_tokens = False)
 
-def channel_format(completions, **kwargs):
+def channel_format(completion_ids, **kwargs):
     scores = []
-    for completion in completions:
+    for completion in completion_ids:
         reasoning, answer = split_channels(_completion_text(completion))
         score = 0.0  # reward opening the reply channel, and thinking first
         if answer:            score += 1.0   # opened a reply channel and put something on it
@@ -472,12 +445,12 @@ def channel_format(completions, **kwargs):
         scores.append(score)
     return scores
 
-def answer_is_a_number(completions, **kwargs):
+def answer_is_a_number(completion_ids, **kwargs):
     scores = []
-    for completion in completions:
+    for completion in completion_ids:
         _, answer = split_channels(_completion_text(completion))
         found = NUMBER.findall(answer.replace(",", ""))
-        if len(found) == 1 and answer.replace(",", "").strip() == found[0]:
+        if IS_NUMERIC.fullmatch(answer):
             scores.append(1.0)   # a bare number, exactly as asked
         elif len(found) >= 1:
             scores.append(0.25)  # a number, but wrapped in other text
@@ -488,18 +461,14 @@ def answer_is_a_number(completions, **kwargs):
 PRINT_EVERY = 5
 _printed = 0
 
-def answer_is_correct(prompts, completions, answer, **kwargs):
+def answer_is_correct(completion_ids, answer, **kwargs):
     global _printed
     scores = []
-    for completion, gold in zip(completions, answer):
+    for completion, gold in zip(completion_ids, answer):
         text = _completion_text(completion)
         reasoning, reply = split_channels(text)
-        found = NUMBER.findall(reply.replace(",", ""))
-        got = found[-1] if found else None
-        correct = False
-        if got is not None:
-            try: correct = abs(float(got) - float(gold)) < 1e-6
-            except ValueError: correct = False
+        got = reply.replace(",", "")
+        correct = bool(IS_NUMERIC.fullmatch(reply)) and abs(float(got) - float(gold)) < 1e-6
         scores.append(4.0 if correct else -0.5)
         if _printed % PRINT_EVERY == 0:
             print("-" * 60)
@@ -518,9 +487,10 @@ _good = " to=self<|message|>48/2=24, 48+24=72.<|eom|>" + ANSWER_PREFIX + "72" + 
 _bad  = " to=self<|message|>I think it is about seventy.<|eom|>" + ANSWER_PREFIX + "about seventy" + ANSWER_SUFFIX
 _none = " to=self<|message|>72<|eom|>"
 for name, c in [("good", _good), ("bad", _bad), ("no reply", _none)]:
+    ids = [_text_tokenizer.encode(c, add_special_tokens = False)]
     print(f"{name:9s}",
-          channel_format([c]), answer_is_a_number([c]),
-          answer_is_correct(prompts = [None], completions = [c], answer = ["72"]))
+          channel_format(ids), answer_is_a_number(ids),
+          answer_is_correct(ids, answer = ["72"]))
 
 
 # <a name="Train"></a>
@@ -558,6 +528,7 @@ from trl import GRPOConfig, GRPOTrainer
 
 
 training_args = GRPOConfig(
+    chat_template_kwargs = {"reasoning_strength": REASONING_STRENGTH},
     temperature   = 1.0,
     learning_rate = 5e-6,
     adam_beta1    = 0.9,
@@ -633,16 +604,21 @@ trainer = GRPOTrainer(
     args = training_args,
     train_dataset = dataset,
 )
-trainer.train()
+# Keep overlapping checkpoint replays from changing Dynamo's tracing state.
+if on_kaggle:
+    with torch.autograd.set_multithreading_enabled(False):
+        trainer.train()
+else:
+    trainer.train()
 
 
 # In[ ]:
 
 
-import torch
-peak = torch.cuda.max_memory_reserved() / 1024 ** 3
-total = torch.cuda.get_device_properties(0).total_memory / 1024 ** 3
-print(f"peak reserved VRAM {peak:.2f} GiB out of {total:.2f} GiB")
+for i in range(_n):
+    peak = torch.cuda.max_memory_reserved(i) / 2**30
+    total = torch.cuda.get_device_properties(i).total_memory / 2**30
+    print(f"GPU {i} peak reserved VRAM {peak:.2f} GiB out of {total:.2f} GiB")
 
 
 # <a name="Inference"></a>
@@ -683,8 +659,9 @@ print("gold answer :", example["answer"])
 # In[ ]:
 
 
-model.save_pretrained("muse_glimmer_lora")      # Local saving
-tokenizer.save_pretrained("muse_glimmer_lora")
+adapter_dir = "muse_glimmer_grpo_lora"
+model.save_pretrained(adapter_dir)      # Local saving
+tokenizer.save_pretrained(adapter_dir)
 # model.push_to_hub("your_name/muse_glimmer_lora", private = True)
 # tokenizer.push_to_hub("your_name/muse_glimmer_lora", private = True)
 
@@ -696,20 +673,18 @@ tokenizer.save_pretrained("muse_glimmer_lora")
 
 from safetensors import safe_open
 
-n_nonzero = 0
-with safe_open("muse_glimmer_lora/adapter_model.safetensors", framework = "pt") as f:
-    for key in f.keys():
-        tensor = f.get_tensor(key)
-        n_zeros = (tensor == 0).sum() / tensor.numel()
-        assert n_zeros.item() != tensor.numel()
-        if n_zeros.item() < 1.0: n_nonzero += 1
-print(n_nonzero, "adapter tensors are non zero")
+with safe_open(f"{adapter_dir}/adapter_model.safetensors", framework = "pt") as f:
+    matrices = [f.get_tensor(k) for k in f.keys() if ".lora_B." in k]
+    assert matrices and all(torch.isfinite(t).all() for t in matrices)
+    changed = sum(torch.count_nonzero(t).item() > 0 for t in matrices)
+    assert changed, "No adapter updates. Check for tied or truncated completions."
+    print(changed, "LoRA B matrices changed from zero")
 
 
 # ### Merging to 16-bit
 # 
 # If you want a standalone checkpoint rather than adapters, merge back to 16-bit. The result is about
-# 56 GB on disk, and loading it needs the private `transformers` build just like the base model does.
+# 56 GB on disk, and loading it needs the pinned `transformers` release just like the base model does.
 # 
 # There is no GGUF export cell in this notebook on purpose. `save_pretrained_gguf` drives upstream
 # llama.cpp, which has no `muse-glimmer` architecture, so it cannot convert this model and the cell would only
