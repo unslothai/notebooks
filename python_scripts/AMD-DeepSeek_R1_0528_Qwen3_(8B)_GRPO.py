@@ -312,10 +312,7 @@ def check_answer(prompts, completions, answer, **kwargs):
 # In[ ]:
 
 
-match_numbers = re.compile(
-    r".*?[\s]{0,}([-]?[\d\.\,]{1,})",
-    flags = re.MULTILINE | re.DOTALL
-)
+match_numbers = re.compile(r"-?(?:\d[\d,]*(?:\.\d+)?|\.\d+)")
 print(match_numbers.findall("  0.34  "))
 print(match_numbers.findall("  123,456  "))
 print(match_numbers.findall("  -0.234  "))
@@ -401,11 +398,12 @@ def check_numbers(prompts, completions, answer, **kwargs):
     question = prompts[0][-1]["content"]
     responses = [completion[0]["content"] for completion in completions]
 
-    extracted_responses = [
-        guess.group(1)
-        if (guess := match_numbers.search(r)) is not None else None \
-        for r in responses
-    ]
+    extracted_responses = []
+    for response in responses:
+        # Ignore reasoning, even if the reply ends before </think>.
+        final_answer = response.rsplit(reasoning_end, 1)[-1]
+        numbers = [] if reasoning_start in final_answer else match_numbers.findall(final_answer)
+        extracted_responses.append(numbers[-1] if numbers else None)
 
     scores = []
     # Print only every few steps
