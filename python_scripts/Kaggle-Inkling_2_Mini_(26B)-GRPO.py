@@ -109,7 +109,7 @@ model = FastModel.get_peft_model(
 # with `#### <number>`, so the reward is **verifiable**: we compare the number the model replies with against it.
 # 
 # Inkling thinks before it answers. The thinking effort goes into the chat template through `reasoning_effort`, and
-# TRL passes a `chat_template_kwargs` column straight to `apply_chat_template`, so we keep the thinking short with
+# `chat_template_kwargs` in `GRPOConfig` below passes it on for every row, so we keep the thinking short with
 # `"low"`. TRL also splits each completion into its thinking and its reply, so the reward functions below grade only
 # the reply.
 
@@ -132,7 +132,6 @@ dataset = dataset.map(lambda x: {
         {"role": "user",   "content": x["question"]},
     ],
     "answer": extract_hash_answer(x["answer"]),
-    "chat_template_kwargs": {"reasoning_effort": reasoning_effort},
 })
 dataset[0]
 
@@ -231,6 +230,7 @@ print(answer_is_a_number(_c), answer_is_correct(_c, ["72", "72"]))
 from trl import GRPOConfig, GRPOTrainer
 
 training_args = GRPOConfig(
+    chat_template_kwargs = {"reasoning_effort": reasoning_effort},
     temperature = 1.0,
     learning_rate = 5e-6,
     adam_beta1 = 0.9,
@@ -299,9 +299,9 @@ for i in range(torch.cuda.device_count()):
           f"({used / total * 100:.1f} %), {used - start_gpu_memory[i]:.3f} GB for training.")
 
 
-# On Kaggle's two T4s the 20 steps take about 41 minutes (about 2 minutes per step, most of it generation) and peak at
-# about 11.3 GB on each card. If you have memory to spare, raise `max_completion_length`: with `"low"` thinking about
-# half of the completions still reach 256 tokens before they reply.
+# On Kaggle's two T4s the 20 steps take up to about 41 minutes (up to 2 minutes per step, most of it generation) and peak at
+# about 11.3 GB on each card. If you have memory to spare, raise `max_completion_length`: a completion that is
+# still thinking after 256 tokens never gets to its reply.
 
 # <a name="Inference"></a>
 # ### Inference
