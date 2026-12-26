@@ -299,9 +299,9 @@ for i in range(torch.cuda.device_count()):
           f"({used / total * 100:.1f} %), {used - start_gpu_memory[i]:.3f} GB for training.")
 
 
-# On Kaggle's two T4s the 20 steps take about 41 minutes (about 2 minutes per step, most of it generation) and peak at
-# about 11.3 GB on each card. If you have memory to spare, raise `max_completion_length`: with `"low"` thinking about
-# half of the completions still reach 256 tokens before they reply.
+# On Kaggle's two T4s the 20 steps take up to about 41 minutes (up to 2 minutes per step, most of it generation) and peak at
+# about 11.3 GB on each card. If you have memory to spare, raise `max_completion_length`: a completion that is
+# still thinking after 256 tokens never gets to its reply.
 
 # <a name="Inference"></a>
 # ### Inference
