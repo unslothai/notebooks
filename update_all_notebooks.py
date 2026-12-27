@@ -3018,6 +3018,13 @@ def update_old_unsloth(filename):
         base_16 = f"{base}_finetune_16bit"
         base_4 = f"{base}_finetune_4bit"
 
+    # Full finetuning saves the whole model, so the folder is not named after a LoRA.
+    if any(
+        re.search(r"^[^#\n]*\bfull_finetuning\s*=\s*True", "".join(cell["source"]), re.M)
+        for cell in notebook_content.get("cells", []) if cell.get("cell_type") == "code"
+    ):
+        base_lora = base_gguf
+
     # Directories that the LoRA rename below moves to `base_lora`. Collected
     # over the whole notebook up front because the save_pretrained() call and
     # the safe_open() that reads the adapter back live in different cells, and
