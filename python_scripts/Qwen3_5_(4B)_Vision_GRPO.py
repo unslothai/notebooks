@@ -226,6 +226,12 @@ def formatting_reward_func(completions,**kwargs):
     return scores
 
 
+def same_answer(guess, answer):
+    # 52.0 and 52 or 1,234 and 1234 are the same number, everything else has to match as text
+    guess, answer = guess.strip(), answer.strip()
+    try: return float(re.sub(r",(?=\d{3}(?!\d))", "", guess)) == float(re.sub(r",(?=\d{3}(?!\d))", "", answer))
+    except ValueError: return guess == answer
+
 def correctness_reward_func(prompts, completions, answer, **kwargs) -> list[float]:
     answer_pattern = f'{SOLUTION_START}(.*?){SOLUTION_END}'
 
@@ -234,7 +240,7 @@ def correctness_reward_func(prompts, completions, answer, **kwargs) -> list[floa
     q = prompts[0]
     print('-'*20, f"Question:\n{q}", f"\nAnswer:\n{answer[0]}", f"\nResponse:{completions[0]}")
     return [
-        2.0 if len(r)==1 and a == r[0].replace('\n','') else 0.0
+        2.0 if len(r)==1 and same_answer(r[0], a) else 0.0
         for r, a in zip(responses, answer)
     ]
 
