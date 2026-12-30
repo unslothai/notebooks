@@ -648,10 +648,10 @@ print("gold answer :", example["answer"])
 # In[23]:
 
 
-model.save_pretrained("qwen38_27b_lora")
-tokenizer.save_pretrained("qwen38_27b_lora")
-# model.push_to_hub("your_name/qwen38_27b_lora", private = True)
-# tokenizer.push_to_hub("your_name/qwen38_27b_lora", private = True)
+model.save_pretrained("qwen_lora")
+tokenizer.save_pretrained("qwen_lora")
+# model.push_to_hub("your_name/qwen_lora", private = True)
+# tokenizer.push_to_hub("your_name/qwen_lora", private = True)
 
 
 # Check that the saved adapter contains non-zero tensors. This validates
@@ -663,7 +663,7 @@ tokenizer.save_pretrained("qwen38_27b_lora")
 from safetensors import safe_open
 
 n_nonzero = 0
-with safe_open("qwen38_27b_lora/adapter_model.safetensors", framework = "pt") as f:
+with safe_open("qwen_lora/adapter_model.safetensors", framework = "pt") as f:
     for key in f.keys():
         tensor = f.get_tensor(key)
         zero_fraction = (tensor == 0).float().mean().item()
@@ -687,13 +687,13 @@ print(n_nonzero, "adapter tensors contain non-zero values")
 # Merge to 16-bit.
 if False:
     model.save_pretrained_merged(
-        "qwen38_27b_finetune_16bit",
+        "qwen_finetune_16bit",
         tokenizer,
         save_method = "merged_16bit",
     )
 if False:
     model.push_to_hub_merged(
-        "your_name/qwen38_27b_finetune_16bit",
+        "your_name/qwen_finetune_16bit",
         tokenizer,
         save_method = "merged_16bit",
         private = True,
@@ -701,8 +701,8 @@ if False:
 
 # Just LoRA adapters.
 if False:
-    model.save_pretrained("qwen38_27b_lora")
-    tokenizer.save_pretrained("qwen38_27b_lora")
+    model.save_pretrained("qwen_lora")
+    tokenizer.save_pretrained("qwen_lora")
 
 
 # ### Memory notes
