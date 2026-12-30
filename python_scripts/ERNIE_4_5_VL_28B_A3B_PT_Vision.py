@@ -175,12 +175,12 @@ def convert_to_conversation(sample):
     return { "messages" : conversation }
 
 
-# Let's convert the dataset into the "correct" format for finetuning:
+# We don't convert the whole dataset up front, since a list of converted examples would keep every decoded image in memory. Instead, `ErnieVisionDataCollator` calls `convert_to_conversation` on each batch during training (see `formatting_func` below). Let's convert one example to check the format:
 
 # In[ ]:
 
 
-converted_dataset = [convert_to_conversation(sample) for sample in dataset]
+converted_example = convert_to_conversation(dataset[0])
 
 
 # We look at how the conversations are structured for the first example:
@@ -188,7 +188,7 @@ converted_dataset = [convert_to_conversation(sample) for sample in dataset]
 # In[ ]:
 
 
-converted_dataset[0]
+converted_example
 
 
 # Let's first see before we do any finetuning what the model outputs for the first example!
@@ -251,6 +251,7 @@ class ErnieVisionDataCollator:
     ignore_index: int = -100
     max_seq_length: int = 2048
     train_on_responses_only: bool = False
+    formatting_func: Any = None
 
     _img_patch_id: int = field(init = False, default = -1)
 
@@ -326,6 +327,8 @@ class ErnieVisionDataCollator:
     def __call__(self, features: List[Dict[str, Any]]) -> Dict[str, torch.Tensor]:
         batch = {k: [] for k in ["input_ids", "labels", "token_type_ids", "position_ids", "images", "grid_thw", "image_type_ids"]}
 
+        if self.formatting_func is not None:
+            features = [self.formatting_func(example) for example in features]
         for example in features:
             msgs = example.get("messages", example.get("conversations", []))
             image_inputs, video_inputs = self._extract_visuals(msgs)
@@ -417,13 +420,14 @@ custom_collator = ErnieVisionDataCollator(
     tokenizer = processor.tokenizer,
     max_seq_length = 2048,
     train_on_responses_only = True,
+    formatting_func = convert_to_conversation,
 )
 
 trainer = SFTTrainer(
     model = model,
     tokenizer = processor.tokenizer,
     data_collator = custom_collator,
-    train_dataset = converted_dataset,
+    train_dataset = dataset,
     args = SFTConfig(
         per_device_train_batch_size = 2,
         gradient_accumulation_steps = 2,

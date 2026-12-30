@@ -218,8 +218,10 @@ pass
 
 
 # Reserve the first 11 rows for preview and inference.
-converted_dataset = [convert_to_conversation(dataset[i]) for i in range(11, len(dataset))]
-converted_dataset[0]["messages"][0]["content"][1]
+train_dataset = dataset.select(range(11, len(dataset)))
+# UnslothVisionDataCollator converts each batch during training, so no decoded image stays in memory.
+converted_example = convert_to_conversation(train_dataset[0])
+converted_example["messages"][0]["content"][1]
 
 
 # Muse Glimmer does not use ChatML or the Llama format. It uses ATEM, where every turn is
@@ -234,7 +236,7 @@ converted_dataset[0]["messages"][0]["content"][1]
 
 
 example_text = processor.apply_chat_template(
-    converted_dataset[0]["messages"],
+    converted_example["messages"],
     tokenize = False, reasoning_effort = reasoning_effort,
     add_generation_prompt = False,
 )
@@ -314,6 +316,7 @@ response_part    = "<|start|>assistant to=user<|message|>"
 
 collator = UnslothVisionDataCollator(
     model, processor,
+    formatting_func = convert_to_conversation,
     max_seq_length = max_seq_length,
     chat_template_kwargs = {"reasoning_effort": reasoning_effort},
     train_on_responses_only = True,
@@ -323,7 +326,7 @@ collator = UnslothVisionDataCollator(
 
 trainer = SFTTrainer(
     model = model,
-    train_dataset = converted_dataset,
+    train_dataset = train_dataset,
     processing_class = processor.tokenizer,
     data_collator = collator,
     args = SFTConfig(
@@ -358,7 +361,7 @@ trainer = SFTTrainer(
 # In[ ]:
 
 
-batch = collator([converted_dataset[0], converted_dataset[1]])
+batch = collator([train_dataset[0], train_dataset[1]])
 labels = batch["labels"][0]
 print("trained tokens:", int((labels != -100).sum()), "of", labels.numel())
 print(processor.tokenizer.decode([t for t in labels.tolist() if t != -100]))
