@@ -126,14 +126,13 @@ print(np.matmul(A, B))
 
 
 def calculate_difference(pred, real):
-    if pred is None: return 5, 5
-    assert real is not None
     import numpy as np
     try:
-        difference = pred - real
+        difference = np.asarray(pred, dtype = float) - real
+        assert difference.shape == real.shape == np.shape(pred) and np.isfinite(difference).all()
     except:
         return 5, 5
-    amax_error = float(np.amax(difference))
+    amax_error = float(np.amax(np.abs(difference)))
     mse_error  = float(np.mean(np.square(difference)))
     return amax_error, mse_error
 
@@ -378,7 +377,8 @@ class Benchmarker:
                         function(*arguments[i])
                 except TimeoutError as e:
                     timed_out += 1
-                except Exception as e:
+                except BaseException as e:
+                    if isinstance(e, KeyboardInterrupt): raise
                     exceptions.append(str(e))
             t_end = time.perf_counter_ns()
             gc.enable()
@@ -557,7 +557,8 @@ def correctness_check(completions, **kwargs):
             scores.append(0)
             continue
         try:
-            pred = new_matmul(A_list.copy(), B_list.copy())
+            with time_limit(10):
+                pred = new_matmul([row[:] for row in A_list], [row[:] for row in B_list])
         except:
             # Failed!
             scores.append(-2.0)
@@ -636,6 +637,7 @@ def speed_check(completions, **kwargs):
     # Generate some random matrices of size less than 256
     A, A_list, B, B_list = generate_random_matrices(seed = np.random.randint(10000), n = 256)
     numpy_results = benchmarker.benchmark(np.matmul, [(A, B)])
+    true = np.matmul(A, B)
     for completion in completions:
         score = 0
         response = completion[0]["content"]
@@ -650,7 +652,13 @@ def speed_check(completions, **kwargs):
         except:
             scores.append(0)
             continue
-        new_results = benchmarker.benchmark(new_matmul, [(A_list.copy(), B_list.copy())])
+        results = []
+        def timed_matmul(*args): results.append(new_matmul(*[[row[:] for row in x] for x in args]))
+        new_results = benchmarker.benchmark(timed_matmul, [(A_list, B_list)])
+        # A wrong result gets no credit for being fast.
+        if len(results) < benchmarker.trials or any(calculate_difference(x, true)[0] > 1e-6 for x in results):
+            scores.append(-10.0)
+            continue
 
         # Get score and clip to -10, 10
         negative = -(new_results["median_ns"] / numpy_results["median_ns"]) / 100

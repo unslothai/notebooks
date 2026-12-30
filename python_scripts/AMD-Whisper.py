@@ -147,16 +147,22 @@ from typing import Any, Dict, List, Union
 import pdb
 
 metric = evaluate.load("wer")
+def seq2seq_metric_ids(logits, labels):
+    if isinstance(logits, (tuple, list)):
+        logits = logits[0]  # Leave encoder states out of the predictions cache.
+    if logits.ndim == 2 and not logits.is_floating_point():
+        return logits  # Generated IDs have their own lengths, independent of the labels.
+    ids = logits.argmax(dim = -1)
+    if labels is not None:
+        ids.masked_fill_(labels == -100, -100)
+    return ids
+
+# The default scores teacher-forced tokens. Enable predict_with_generate for transcription WER.
 def compute_metrics(pred):
-
-    pred_logits = pred.predictions[0]
-    label_ids = pred.label_ids
-
-    # replace -100 with the pad_token_id
-    label_ids[label_ids == -100] = tokenizer.pad_token_id
-
-
-    pred_ids = np.argmax(pred_logits, axis = -1)
+    # Trainer may add more -100 padding when it concatenates batches of different lengths.
+    pad = tokenizer.pad_token_id
+    pred_ids = np.where(pred.predictions == -100, pad, pred.predictions)
+    label_ids = np.where(pred.label_ids == -100, pad, pred.label_ids)
 
     pred_str = tokenizer.batch_decode(pred_ids, skip_special_tokens = True)
     label_str = tokenizer.batch_decode(label_ids, skip_special_tokens = True)
@@ -168,6 +174,7 @@ def compute_metrics(pred):
 @dataclass
 class DataCollatorSpeechSeq2SeqWithPadding:
     processor: Any
+    decoder_start_token_id: int
 
     def __call__(self, features: List[Dict[str, Union[List[int], torch.Tensor]]]) -> Dict[str, torch.Tensor]:
 
@@ -179,7 +186,8 @@ class DataCollatorSpeechSeq2SeqWithPadding:
 
         labels = labels_batch["input_ids"].masked_fill(labels_batch.attention_mask.ne(1), -100)
 
-        if (labels[:, 0] == self.processor.tokenizer.bos_token_id).all().cpu().item():
+        # The tokenizer already prepends <|startoftranscript|>; the model adds it again when shifting labels right
+        if (labels[:, 0] == self.decoder_start_token_id).all().cpu().item():
             labels = labels[:, 1:]
 
         batch["labels"] = labels
@@ -199,10 +207,14 @@ from unsloth import is_bf16_supported
 trainer = Seq2SeqTrainer(
     model = model,
     train_dataset = train_dataset,
-    data_collator = DataCollatorSpeechSeq2SeqWithPadding(processor = tokenizer),
+    data_collator = DataCollatorSpeechSeq2SeqWithPadding(
+        processor = tokenizer,
+        decoder_start_token_id = model.config.decoder_start_token_id,
+    ),
     eval_dataset = test_dataset,
     processing_class = tokenizer.feature_extractor,
     compute_metrics = compute_metrics,
+    preprocess_logits_for_metrics = seq2seq_metric_ids,
     args = Seq2SeqTrainingArguments(
         # predict_with_generate = True,
         per_device_train_batch_size = 1,

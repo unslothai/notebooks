@@ -95,7 +95,7 @@ model, tokenizer = FastModel.from_pretrained(
 )
 
 
-# We now add LoRA adapters so we only need to update a small amount of parameters!
+# We train the whole model, since `full_finetuning = True` above, so the next cell changes nothing.
 
 # In[2]:
 

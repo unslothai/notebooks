@@ -502,7 +502,7 @@ print("=" * 50)
 print("BASE MODEL OUTPUT (before RL training):")
 print("=" * 50)
 _ = model.generate(
-    **tokenizer(images = None,text = text, return_tensors = "pt").to("cuda"),
+    **tokenizer(images = None,text = text, add_special_tokens = False, return_tensors = "pt").to("cuda"),
     temperature = 1.0,
     max_new_tokens = 512,
     streamer = TextStreamer(tokenizer, skip_prompt = False),
@@ -818,7 +818,7 @@ text = tokenizer.apply_chat_template(
 from transformers import TextStreamer
 
 _ = model.generate(
-    **tokenizer(images = None,text = text, return_tensors = "pt").to("cuda"),
+    **tokenizer(images = None,text = text, add_special_tokens = False, return_tensors = "pt").to("cuda"),
     temperature = 1.0,
     max_new_tokens = 512,
     streamer = TextStreamer(tokenizer, skip_prompt = False),

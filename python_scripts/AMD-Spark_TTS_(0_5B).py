@@ -82,13 +82,13 @@ model, tokenizer = FastModel.from_pretrained(
     model_name = f"Spark-TTS-0.5B/LLM",
     max_seq_length = max_seq_length,
     dtype = torch.float32, # Spark seems to only work on float32 for now
-    full_finetuning = True, # We support full finetuning now!
+    full_finetuning = True, # We support full finetuning now! For LoRA set it to False and dtype to torch.bfloat16
     load_in_4bit = False,
     #token = "YOUR_HF_TOKEN", # HF Token for gated models
 )
 
 
-# We now add LoRA adapters so we only need to update 1 to 10% of all parameters!
+# We train the whole model, since `full_finetuning = True` above. The next cell only does something if you set it to `False`: then it adds LoRA adapters.
 
 # In[ ]:
 
@@ -240,7 +240,7 @@ torch.cuda.empty_cache()
 
 # <a name="Train"></a>
 # ### Train the model
-# Now let's train our model. We do 60 steps to speed things up, but you can set `num_train_epochs=1` for a full run, and turn off `max_steps=None`. We also support `DPOTrainer` and `GRPOTrainer` for reinforcement learning!
+# Now let's train our model. We do 60 steps to speed things up, but you can set `num_train_epochs=1` for a full run, and turn off `max_steps=None`. We also support `DPOTrainer` and `GRPOTrainer` for reinforcement learning!!
 
 # In[ ]:
 
@@ -482,9 +482,9 @@ if __name__ == "__main__":
 
 # <a name="Save"></a>
 # ### Saving, loading finetuned models
-# To save the final model as LoRA adapters, either use Hugging Face's `push_to_hub` for an online save or `save_pretrained` for a local save.
+# To save the final model, either use Hugging Face's `push_to_hub` for an online save or `save_pretrained` for a local save.
 # 
-# **[NOTE]** This ONLY saves the LoRA adapters, and not the full model. To save to 16bit or GGUF, scroll down!
+# **[NOTE]** This saves the full model, as we trained all of it. With `full_finetuning = False` it ONLY saves the LoRA adapters. To save to 16bit, scroll down!
 
 # In[ ]:
 
@@ -510,7 +510,7 @@ if False: model.push_to_hub_merged("HF_USERNAME/spark_tts_finetune_16bit", token
 if False: model.save_pretrained_merged("spark_tts_finetune_4bit", tokenizer, save_method = "merged_4bit",)
 if False: model.push_to_hub_merged("HF_USERNAME/spark_tts_finetune_4bit", tokenizer, save_method = "merged_4bit", token = "YOUR_HF_TOKEN")
 
-# Just LoRA adapters
+# Just LoRA adapters (only after training with full_finetuning = False)
 if False:
     model.save_pretrained("spark_tts_finetune")
     tokenizer.save_pretrained("spark_tts_finetune")
