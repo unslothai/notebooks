@@ -33,7 +33,7 @@
 # # In[1]:
 # 
 # 
-# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128\n!pip install unsloth\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.22.2\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install librosa soundfile evaluate jiwer "{_torchcodec}" "datasets>=3.4.1,<4.0.0"\n')
+# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install unsloth\n!unsloth install-kernels xformers\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.22.2\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install librosa soundfile evaluate jiwer "{_torchcodec}" "datasets>=3.4.1,<4.0.0"\n')
 
 
 # In[2]:
@@ -140,16 +140,22 @@ from typing import Any, Dict, List, Union
 import pdb
 
 metric = evaluate.load("wer")
+def seq2seq_metric_ids(logits, labels):
+    if isinstance(logits, (tuple, list)):
+        logits = logits[0]  # Leave encoder states out of the predictions cache.
+    if logits.ndim == 2 and not logits.is_floating_point():
+        return logits  # Generated IDs have their own lengths, independent of the labels.
+    ids = logits.argmax(dim = -1)
+    if labels is not None:
+        ids.masked_fill_(labels == -100, -100)
+    return ids
+
+# The default scores teacher-forced tokens. Enable predict_with_generate for transcription WER.
 def compute_metrics(pred):
-
-    pred_logits = pred.predictions[0]
-    label_ids = pred.label_ids
-
-    # replace -100 with the pad_token_id
-    label_ids[label_ids == -100] = tokenizer.pad_token_id
-
-
-    pred_ids = np.argmax(pred_logits, axis = -1)
+    # Trainer may add more -100 padding when it concatenates batches of different lengths.
+    pad = tokenizer.pad_token_id
+    pred_ids = np.where(pred.predictions == -100, pad, pred.predictions)
+    label_ids = np.where(pred.label_ids == -100, pad, pred.label_ids)
 
     pred_str = tokenizer.batch_decode(pred_ids, skip_special_tokens = True)
     label_str = tokenizer.batch_decode(label_ids, skip_special_tokens = True)
@@ -201,6 +207,7 @@ trainer = Seq2SeqTrainer(
     eval_dataset = test_dataset,
     processing_class = tokenizer.feature_extractor,
     compute_metrics = compute_metrics,
+    preprocess_logits_for_metrics = seq2seq_metric_ids,
     args = Seq2SeqTrainingArguments(
         # predict_with_generate = True,
         per_device_train_batch_size = 1,

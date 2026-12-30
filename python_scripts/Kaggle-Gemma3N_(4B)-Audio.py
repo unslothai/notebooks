@@ -33,7 +33,7 @@
 # # In[ ]:
 # 
 # 
-# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128\n!pip install unsloth\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.22.2\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install "{_torchcodec}"\nimport torch; torch._dynamo.config.recompile_limit = 64;\n')
+# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install unsloth\n!unsloth install-kernels xformers\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.22.2\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install "{_torchcodec}"\nimport torch; torch._dynamo.config.recompile_limit = 64;\n')
 # 
 # 
 # # In[ ]:
@@ -111,13 +111,10 @@ from datasets import load_dataset,Audio,concatenate_datasets
 
 dataset = load_dataset("kadirnar/Emilia-DE-B000000", split = "train")
 
-# Select a single audio sample to reserve for testing.
-# This index is chosen from the full dataset before we create the smaller training split.
-test_audio = dataset[7546]
-
-dataset = dataset.select(range(3000))
-
+# Decode both the held-out clip and the training clips at the model's sample rate.
 dataset = dataset.cast_column("audio", Audio(sampling_rate = 16000))
+test_audio = dataset[7546]
+dataset = dataset.select(range(3000))
 
 
 # In[ ]:
@@ -153,7 +150,7 @@ messages = [
 do_gemma_3n_inference(messages, max_new_tokens = 256)
 
 
-# <h3>Baseline Model Performance: 24.32% Word Error Rate (WER) for this sample !</h3>
+# Compare this transcript with the reference above. After training, we will transcribe the same 16 kHz clip again.
 
 # # Let's finetune Gemma 3N!
 # 
@@ -198,43 +195,38 @@ model = FastModel.get_peft_model(
 # In[5]:
 
 
-def format_intersection_data(samples: dict) -> dict[str, list]:
-    """Format intersection dataset to match expected message format"""
-    formatted_samples = {"messages": []}
-    for idx in range(len(samples["audio"])):
-        audio = samples["audio"][idx]["array"]
-        label = str(samples["text"][idx])
-
-        message = [
-            {
-                "role": "system",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": "You are an assistant that transcribes speech accurately.",
-                    }
-                ],
-            },
-            {
-                "role": "user",
-                "content": [
-                    {"type": "audio", "audio": audio},
-                    {"type": "text", "text": "Please transcribe this audio."}
-                ]
-            },
-            {
-                "role": "assistant",
-                "content":[{"type": "text", "text": label}]
-            }
-        ]
-        formatted_samples["messages"].append(message)
-    return formatted_samples
+def transcription_messages(label):
+    # The collator reads the waveform from the audio column.
+    return [
+        {
+            "role": "system",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "You are an assistant that transcribes speech accurately.",
+                }
+            ],
+        },
+        {
+            "role": "user",
+            "content": [
+                {"type": "audio"},
+                {"type": "text", "text": "Please transcribe this audio."}
+            ]
+        },
+        {
+            "role": "assistant",
+            "content":[{"type": "text", "text": str(label)}]
+        }
+    ]
 
 
 # In[6]:
 
 
-dataset = dataset.map(format_intersection_data, batched = True, batch_size = 4, num_proc = 4)
+dataset = dataset.add_column(
+    "messages", [transcription_messages(text) for text in dataset["text"]]
+)
 
 
 # In[7]:
@@ -256,7 +248,8 @@ def collate_fn(examples):
 
         # Tokenize the texts and process the images
         batch = processor(
-            text = texts, audio = audios, return_tensors = "pt", padding = True
+            text = texts, audio = audios, return_tensors = "pt", padding = True,
+            add_special_tokens = False, # The chat template already adds <bos>
         )
 
         # The labels are the input_ids, and we mask the padding tokens in the loss computation
@@ -389,7 +382,7 @@ messages = [
 do_gemma_3n_inference(messages, max_new_tokens = 256)
 
 
-# <h3> With only 3,000 German speech samples, we reduced the Word Error Rate (WER) from 24.32% to 16.22%. This represents a significant 33.31% relative error rate reduction ! </h4>
+# Compare the two transcripts on the held-out clip. Use a separate evaluation set to estimate word error rate.
 
 # <a name="Save"></a>
 # ### Saving, loading finetuned models

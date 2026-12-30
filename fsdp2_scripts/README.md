@@ -91,7 +91,8 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   port, clone or install through Python `subprocess` calls, have every process write,
   remove or move the same files (or write a file and read it back, or write generated audio
   or images to a fixed path), or call `generate` in a loop that stops on each process's own
-  output (so processes would make different numbers of collective `generate` calls) are
+  output (so processes would make different numbers of collective `generate` calls), or pin
+  `CUDA_VISIBLE_DEVICES` to one GPU are
   listed in `FSDP2_SINGLE_PROCESS` in `update_all_notebooks.py`, with
   the reason. Their launchers say so in a comment, run the script in one process with a
   note naming the reason, and refuse `--nproc-per-node` above 1 unless
@@ -105,7 +106,13 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   OpenEnv_gpt_oss_(20B)_Reinforcement_Learning_2048_Game_BF16, Llama3.2_(1B)-RAFT,
   Sesame_CSM_(1B)-TTS, Spark_TTS_(0_5B),
   gpt_oss_(20B)_Reinforcement_Learning_GRPO_Minesweeper_Game_BF16, Openenv_wordle_grpo,
-  Qwen3_(4B)-Tool_Calling and Qwen3_(4B)-GRPO-Tool_Use, with their AMD- / Kaggle- /
+  Qwen3_(4B)-Tool_Calling, Qwen3_(4B)-GRPO-Tool_Use,
+  Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S, Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL, Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL, Qwen4_(35B_A3B)-Conversational_NF4,
+  Qwen4_(35B_A3B)-Conversational_FP8, Qwen4_(35B_A3B)-Conversational_BF16 and
+  Qwen4_(35B_A3B)-Conversational_bnb_4bit,
+  with their AMD- / Kaggle- /
   HuggingFace Course- variants. Forced onto 2 processes on a Kaggle 2x T4,
   OmniVoice_(0.6B)-TTS fails saving after training and Qwen3_(4B)-GRPO-Tool_Use hangs in
   its first GRPO step.
@@ -135,13 +142,20 @@ placed over them by `device_map`, as the notebook does on its own.
 
 | Script | Mode | Why |
 | --- | --- | --- |
+| `Inkling_2_Mini_(26B)-Conversational.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
+| `Inkling_2_Mini_(26B)-GRPO.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
 | `Mistral_Nemo_(12B)-Alpaca.py` | ddp | native FSDP2 trains, then runs out of memory gathering the whole 12B model for generate on 16 GB GPUs; DDP fits one copy per GPU and passes |
 | `Muse_Glimmer_(30B)-Conversational.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
 | `Muse_Glimmer_(30B)-GRPO.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
 | `Muse_Glimmer_(30B)-Multimodal.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
 | `Muse_Glimmer_(30B)-Vision.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
+| `Muse_Glimmer_1.5_(30B)-Conversational.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
+| `Muse_Glimmer_1.5_(30B)-GRPO.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
+| `Muse_Glimmer_1.5_(30B)-Multimodal.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
+| `Muse_Glimmer_1.5_(30B)-Vision.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
 | `Qwen3.8_(27B)-Conversational.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
 | `Qwen3.8_(27B)-GRPO.py` | split | every FSDP2 process loads the whole 4-bit model onto its own GPU, which runs out of memory on 2x 16 GB; one process placing it over both GPUs trains |
+| `Qwen3.8_Flash_Next_(125B-A6B)-Conversational.py` | split | the 4-bit model is about 75 GB, so every FSDP2 process loading a whole copy needs an 80 GB GPU each; one process placing it over every GPU needs only the sum |
 
 ## Multi-GPU status
 

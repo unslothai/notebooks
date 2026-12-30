@@ -33,7 +33,7 @@
 # # In[ ]:
 # 
 # 
-# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128\n!pip install unsloth\n!pip install --no-deps --upgrade "torchao>=0.16.0,<0.18.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.15.2\n!pip install torchtune "torchao<0.18.0" vector_quantize_pytorch==1.17.8 torch_einops_utils einx loguru tiktoken xcodec2==0.1.5 --no-deps\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install omegaconf "{_torchcodec}" "datasets>=3.4.1,<4.0.0"\n%env UNSLOTH_DISABLE_FAST_GENERATION = 1\n')
+# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install unsloth\n!unsloth install-kernels xformers\n!pip install --no-deps --upgrade "torchao>=0.16.0,<0.18.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.15.2\n!pip install torchtune "torchao<0.18.0" vector_quantize_pytorch==1.17.8 torch_einops_utils einx loguru tiktoken xcodec2==0.1.5 --no-deps\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install omegaconf "{_torchcodec}" "datasets>=3.4.1,<4.0.0"\n%env UNSLOTH_DISABLE_FAST_GENERATION = 1\n')
 # 
 # 
 # # ### Unsloth
@@ -401,10 +401,19 @@ torch.cuda.empty_cache()
 # In[ ]:
 
 
-from transformers import TrainingArguments, Trainer
+from transformers import TrainingArguments, Trainer, default_data_collator
+
+def trim_padding(rows):
+    # Rows are stored with 2,048 tokens, most of them padding. Lengths go in steps of 128, so few need compiling.
+    batch = default_data_collator(rows)
+    used = int(batch["attention_mask"].any(dim = 0).nonzero().max()) + 1
+    length = -(-used // 128) * 128
+    return {name: tensor[:, :length] for name, tensor in batch.items()}
+
 trainer = Trainer(
     model = model,
     train_dataset = train_dataset,
+    data_collator = trim_padding,
     args = TrainingArguments(
         per_device_train_batch_size = 2,
         gradient_accumulation_steps = 4,

@@ -33,7 +33,7 @@
 # # In[ ]:
 # 
 # 
-# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128\n!pip install unsloth\n!pip install --no-deps --upgrade "torchao>=0.16.0"\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install transformers==4.57.6 "{_torchcodec}"\n!pip install --no-deps trl==0.22.2\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install "{_torchcodec}" "datasets>=3.4.1,<4.0.0"\n')
+# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install unsloth\n!unsloth install-kernels xformers\n!pip install --no-deps --upgrade "torchao>=0.16.0"\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install transformers==4.57.6 "{_torchcodec}"\n!pip install --no-deps trl==0.22.2\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install "{_torchcodec}" "datasets>=3.4.1,<4.0.0"\n')
 # 
 # 
 # # ### Unsloth
@@ -124,14 +124,13 @@ def preprocess_example(example):
             output_labels = True,
             text_kwargs = {
                 "padding": "max_length", # pad to the max_length
-                "max_length": 256, # this should be the max length of audio
+                "max_length": 256, # Pad shorter token sequences to this width.
                 "pad_to_multiple_of": 8,
                 "padding_side": "right",
             },
             audio_kwargs = {
                 "sampling_rate": 24_000,
-                "max_length": 240001, # max input_values length of the whole dataset
-                "padding": "max_length",
+                "padding": False, # Pad audio when forming the batch.
             },
             common_kwargs = {"return_tensors": "pt"},
         )
@@ -162,7 +161,7 @@ processed_ds = raw_ds.map(
     preprocess_example,
     remove_columns = raw_ds.column_names,
     desc = "Preprocessing dataset",
-)
+).with_format("torch")
 
 
 # <a name="Train"></a>
@@ -175,9 +174,23 @@ processed_ds = raw_ds.map(
 from transformers import TrainingArguments, Trainer
 from unsloth import is_bfloat16_supported
 
+from torch.nn.utils.rnn import pad_sequence
+
+def collate_speech(rows):
+    # Each row has one mono clip. Keep its true cutoff for the codec.
+    audio = pad_sequence([row["input_values"].squeeze(0) for row in rows], batch_first = True)
+    batch = {
+        "input_values": audio.unsqueeze(1),
+        "input_values_cutoffs": torch.stack([row["input_values_cutoffs"] for row in rows]),
+    }
+    for key, pad in (("input_ids", processor.tokenizer.pad_token_id), ("attention_mask", 0), ("labels", -100)):
+        batch[key] = pad_sequence([row[key] for row in rows], batch_first = True, padding_value = pad)
+    return batch
+
 trainer = Trainer(
     model = model,
     train_dataset = processed_ds,
+    data_collator = collate_speech,
     args = TrainingArguments(
         per_device_train_batch_size = 2,
         gradient_accumulation_steps = 4,

@@ -217,7 +217,7 @@ print(text)
 # <a name="Train"></a>
 # ### Train the model
 # 
-# We do 30 steps to keep this quick; set `num_train_epochs = 1` and `max_steps = None` for
+# We do 30 steps to keep this quick; set `num_train_epochs = 1` and `max_steps = -1` for
 # a full run.
 # 
 # `per_device_train_batch_size = 1` with `gradient_accumulation_steps = 4` is deliberate.

@@ -87,8 +87,15 @@
 # In[ ]:
 
 
+import os
 from unsloth import FastModel
 import torch
+
+on_kaggle = "KAGGLE_KERNEL_RUN_TYPE" in os.environ or os.path.isdir("/kaggle/working")
+if on_kaggle and torch.cuda.device_count() != 2:
+    raise RuntimeError("Select GPU T4 x2 in Kaggle settings and restart the session.")
+for i in range(torch.cuda.device_count()):
+    print(i, torch.cuda.get_device_name(i))
 
 max_seq_length = 1024  # Muse Glimmer supports long context, but 1024 is what fits a small card
 
@@ -96,6 +103,14 @@ model, tokenizer = FastModel.from_pretrained(
     model_name     = "unsloth/Muse-Glimmer-30B-unsloth-bnb-4bit",
     max_seq_length = max_seq_length,
 )
+
+model.generation_config.max_length = None  # Generation sets max_new_tokens below.
+decoder_devices = {
+    p.device for name, p in model.named_parameters() if "language_model.layers." in name
+}
+print("Decoder devices", decoder_devices)
+if on_kaggle and decoder_devices != {torch.device("cuda:0"), torch.device("cuda:1")}:
+    raise RuntimeError("Expected the decoder to be split across both Kaggle GPUs.")
 
 
 # We now add LoRA adapters so we only need to update a small amount of parameters!

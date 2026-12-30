@@ -33,7 +33,7 @@
 # # In[ ]:
 # 
 # 
-# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128\n!pip install unsloth\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.22.2\n')
+# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install unsloth\n!unsloth install-kernels xformers\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.22.2\n')
 # 
 # 
 # # ### Unsloth
@@ -88,7 +88,7 @@ model, tokenizer = FastModel.from_pretrained(
 )
 
 
-# We now add LoRA adapters so we only need to update a small amount of parameters!
+# We train the whole model, since `full_finetuning = True` above, so the next cell changes nothing.
 
 # In[2]:
 
@@ -250,10 +250,10 @@ classifier(sentence1)
 # In[15]:
 
 
-model.save_pretrained("bert_classification_lora")  # Local saving
-tokenizer.save_pretrained("bert_classification_lora")
-# model.push_to_hub("your_name/bert_classification_lora", token = "YOUR_HF_TOKEN") # Online saving
-# tokenizer.push_to_hub("your_name/bert_classification_lora", token = "YOUR_HF_TOKEN") # Online saving
+model.save_pretrained("bert_classification_finetune")  # Local saving
+tokenizer.save_pretrained("bert_classification_finetune")
+# model.push_to_hub("your_name/bert_classification_finetune", token = "YOUR_HF_TOKEN") # Online saving
+# tokenizer.push_to_hub("your_name/bert_classification_finetune", token = "YOUR_HF_TOKEN") # Online saving
 
 
 # And we're done! If you have any questions on Unsloth, we have a [Discord](https://discord.gg/unsloth) channel! If you find any bugs or want to keep updated with the latest LLM stuff, or need help, join projects etc, feel free to join our Discord!

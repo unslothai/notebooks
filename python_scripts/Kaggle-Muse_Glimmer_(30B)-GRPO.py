@@ -9,74 +9,12 @@
 # 
 # You will learn how to do [data prep](#Data), how to [train](#Train), how to [run the model](#Inference), and how to save it.
 
-# ## Hardware note: GRPO on 2 x 16 GB
-# 
-# SFT, vision and multimodal fine-tuning of this checkpoint all run on a free Kaggle
-# T4 x2 kernel. GRPO is the tight one, and the reason is specific rather than general
-# size.
-# 
-# The 4-bit weights come to 20.31 GiB. The `lm_head` is 202048 x 6656 and is not tied,
-# so it stays in 16-bit at 2.5 GiB, and GRPO's chunked log-softmax then materialises
-# `rows x 202048` logits plus a float32 copy of them on whichever card holds it.
-# `device_map="auto"` splits the weights evenly and leaves that card no room for the
-# logits, and capping it with `max_memory` only pushes modules to CPU, which
-# bitsandbytes then refuses to load.
-# 
-# The loader therefore places the weights with `unsloth_zoo.device_map_planner`,
-# which reserves the logit headroom on the head's card and raises rather than
-# spilling to CPU when the request cannot fit. That happens on its own; the only
-# thing the cell below has to say is how many rows GRPO will keep alive. On
-# 2 x 16 GB that means `num_generations = 2`, `max_seq_length = 1536` and a 128-row
-# cap on the log-softmax, which needs 4.10 GiB of headroom and fits. The same run at
-# 3072 tokens needs 7.57 GiB and is refused.
-# 
-# A single A100 40GB or H100 takes `num_generations = 4` and
-# `max_seq_length = 3072`. A single L4 has 24 GB, so it sizes exactly like the
-# 2 x 16 GB case, `num_generations = 2` and `max_seq_length = 1536`, and just runs
-# slower. On one card the embedding offload switches back on either way and frees a
-# further 2.5 GB.
+# ## Train Muse Glimmer (30B) with GRPO
+# Use [DeepScaleR](https://huggingface.co/datasets/agentica-org/DeepScaleR-Preview-Dataset) math problems to train Muse to give a single number as its final answer.
 
-# # Goal: teach Muse Glimmer to answer grade school maths on the right channel with Reinforcement Learning
-# 
-# Muse Glimmer already thinks before it answers. It writes its working out on a private `to=self` channel and
-# then repeats itself on the `to=user` channel that the end user actually reads. That makes it a very
-# natural fit for [GRPO](https://arxiv.org/abs/2402.03300): the reasoning is already separated from the
-# answer, so a reward function can grade the answer channel on its own and let the model keep whatever
-# private reasoning got it there.
-# 
-# We use [DeepScaleR](https://huggingface.co/datasets/agentica-org/DeepScaleR-Preview-Dataset), a set
-# of competition maths problems (AIME, AMC, Omni-MATH) each with one short final answer. The reward is
-# **verifiable**: we parse the number the model put on the `to=user` channel and compare it to the
-# gold answer. There is no reward model, no judge and nothing to disagree about, which is the safest
-# kind of RL task to start from.
-# 
-# Four reasons this task suits Muse Glimmer specifically:
-# 
-# 1. The reward can be checked exactly, so a broken reward function shows up immediately as a flat
-#    reward curve rather than as a slow drift you only notice at the end.
-# 2. It is **hard enough to leave headroom**. That matters more than it sounds. GRPO learns from the
-#    spread of rewards inside a group, so if the model already gets every prompt right the advantage
-#    is zero and nothing happens. Muse Glimmer solves grade school maths almost perfectly, so GSM8K gives a
-#    flat reward at the ceiling from the first step. Competition problems do not.
-# 3. The prompts are short, a couple of hundred tokens, which matters a lot here because Muse Glimmer is a 28B
-#    model and GRPO generates several completions per prompt.
-# 4. It is a text only task. Muse Glimmer carries a 50 layer vision tower, and keeping it out of the rollout
-#    loop keeps both the step time and the memory down.
-# 
-# ### One important thing about generation
-# 
-# Most GRPO notebooks turn on `fast_inference = True` to generate rollouts with vLLM. **That is not
-# available for Muse Glimmer.** vLLM has no `muse-glimmer` architecture, so there is nothing for it to load. This
-# notebook generates rollouts with Unsloth and `transformers` instead, which is exactly what the
-# Ministral Sudoku and gpt-oss 2048 RL notebooks do. It works, it is just slower per step. Keep
-# `num_generations` small and be patient.
+# On Kaggle, select **GPU T4 ×2** and enable Internet. On Colab, use an A100 with at least 40 GB.
 
 # # # Installation
-# # 
-# # Muse Glimmer support ships in transformers 5.15.0, so we install that release. Everything else is a normal Unsloth install.
-# 
-# # First we pick up the token. Never paste a token into a cell. Read it from the environment, from
-# # Kaggle Secrets or from Colab secrets.
 # 
 # # In[ ]:
 # 
@@ -84,60 +22,19 @@
 # get_ipython().run_cell_magic('capture', '', 'import os, importlib.util\n!pip install --upgrade -qqq uv\nif importlib.util.find_spec("torch") is None or "COLAB_" in "".join(os.environ.keys()):\n    try: import numpy; _numpy = f"numpy=={numpy.__version__}"\n    except: _numpy = "numpy"\n    !uv pip install -qqq \\\n        "torch>=2.8.0" "triton>=3.4.0" {_numpy} torchvision bitsandbytes \\\n        "unsloth_zoo[base] @ git+https://github.com/unslothai/unsloth-zoo" \\\n        "unsloth[base] @ git+https://github.com/unslothai/unsloth"\nelif importlib.util.find_spec("unsloth") is None:\n    !uv pip install -qqq unsloth\n# Track main: the device map planner and the GRPO log-softmax fix are newer than the release\n!uv pip install --upgrade --no-deps "tokenizers>=0.22.0,<=0.23.0" trl==1.9.2 \\\n    "unsloth @ git+https://github.com/unslothai/unsloth" \\\n    "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"\n!uv pip install --no-deps --upgrade "torchao>=0.16.0"\n')
 
 
-# Muse Glimmer is a brand new architecture, so it needs a `transformers` release that knows about it. Support shipped in [transformers 5.15.0](https://github.com/huggingface/transformers/releases/tag/v5.15.0), so we pin that exact version. Everything used below is public - no Hugging Face token is required.
-
 # In[ ]:
 
 
 # Muse Glimmer needs transformers 5.15.0. Run before anything imports transformers
 # get_ipython().system('pip install -q "transformers==5.15.0"')
 
-import transformers
-print("transformers:", transformers.__version__)
-assert transformers.__version__ == "5.15.0", transformers.__version__
-from transformers import AutoConfig
-_cfg = AutoConfig.from_pretrained("unsloth/Muse-Glimmer-30B-unsloth-bnb-4bit")
-print("architecture available:", _cfg.model_type)
+from importlib.metadata import version
+assert version("transformers") == "5.15.0"
 
-
-# ### Which repo to load
-# 
-# Two public repos hold the same weights, and both work with `FastModel.from_pretrained`:
-# 
-# | repo | precision | size | use it when |
-# |---|---|---|---|
-# | [`unsloth/Muse-Glimmer-30B-unsloth-bnb-4bit`](https://huggingface.co/unsloth/Muse-Glimmer-30B-unsloth-bnb-4bit) | 4-bit (bitsandbytes nf4) | ~21 GB | fine-tuning on one or two consumer GPUs. This is what the cells below use. |
-# | [`unsloth/Muse-Glimmer-30B`](https://huggingface.co/unsloth/Muse-Glimmer-30B) | bf16 | ~56 GB | full-precision inference or full fine-tuning on large-memory hardware. |
-# 
-# GGUFs for llama.cpp are at
-# [`unsloth/Muse-Glimmer-30B-GGUF`](https://huggingface.co/unsloth/Muse-Glimmer-30B-GGUF),
-# from 10 GB up to bf16, plus the vision projector.
 
 # ### Load Muse Glimmer
 # 
-# Muse Glimmer is a 28B dense text and vision model. In 4-bit the weights are about 20.7 GiB before anything
-# else, so we load the pre-quantised repository directly rather than quantising at load time.
-# 
-# The load takes no options beyond the model name and a length, because everything else is now
-# worked out for you:
-# 
-# * 4-bit is the default, keeping the 416 text `Linear4bit` modules at nf4 with double quant,
-#   about 11.7 GB. The embeddings and the vision tower stay in 16-bit.
-# * The input embedding is moved to CPU RAM when that is worth doing. Muse Glimmer has a 202048
-#   token vocabulary and untied embeddings, so `embed_tokens` alone is 2.5 GiB, which is 16% of a
-#   16 GB card. It is taken only on a single card, because it cannot be combined with a multi-GPU
-#   dispatch (unslothai/unsloth#8272).
-# * On more than one GPU the weights are placed head-aware automatically, reserving room on the
-#   card holding `lm_head` for the logits GRPO materialises there.
-# * vLLM is off, because no released vLLM carries this architecture. See the note below.
-# * `max_seq_length` is prompt plus completion: 3072 on a single large card, 1536 on 2 x 16 GB,
-#   chosen by the sizing cell above. The prompts are only a couple of hundred tokens, so nearly
-#   all of that is completion budget. It has to be, see the length measurement further down.
-# 
-# Muse Glimmer is registered as an image-text-to-text model, so `AutoModelForCausalLM` will not load it.
-# `FastModel` picks the right class for you.
-
-# Muse Glimmer is a brand new architecture, so it needs a `transformers` release that knows about it. Support shipped in [transformers 5.15.0](https://github.com/huggingface/transformers/releases/tag/v5.15.0), so we pin that exact version. Everything used below is public - no Hugging Face token is required.
+# On two T4s, the [4-bit model](https://huggingface.co/unsloth/Muse-Glimmer-30B-unsloth-bnb-4bit) spans both GPUs. The notebook generates two answers per problem with a 1,536-token limit per sequence.
 
 # In[ ]:
 
@@ -157,7 +54,10 @@ lora_rank  = 8      # Larger rank = smarter, but slower and more memory
 
 # Size the run from the hardware. On 2 x 16 GB, 3072 tokens needs 7.57 GiB free on
 # the head's card and is refused; 1536 needs 4.10 GiB and fits
-_n    = max(torch.cuda.device_count(), 1)
+_n    = torch.cuda.device_count()
+on_kaggle = "KAGGLE_KERNEL_RUN_TYPE" in os.environ or os.path.isdir("/kaggle/working")
+if not _n or (on_kaggle and _n != 2):
+    raise RuntimeError("Select GPU T4 x2 in Kaggle settings and restart the session.")
 _gib  = min(torch.cuda.get_device_properties(i).total_memory
             for i in range(_n)) / 2**30
 _big  = _gib >= 39
@@ -178,18 +78,13 @@ model, tokenizer = FastModel.from_pretrained(
     # two cards, the embedding offload -- is now decided automatically.
     device_map_planner_kwargs = {"retained_rows": BATCH_SIZE * max_seq_length},
 )
-print(model.config.model_type, type(model).__name__)
+devices = {p.device for name, p in model.named_parameters() if "language_model.layers." in name}
+print(model.config.model_type, type(model).__name__, devices)
+if on_kaggle and devices != {torch.device("cuda:0"), torch.device("cuda:1")}:
+    raise RuntimeError("Expected the decoder to be split across both Kaggle GPUs.")
 
 
-# One thing has to be corrected before anything else. Muse Glimmer has two end tokens. `<|eot|>` ends a turn
-# and is the one that should stop generation, and `<|end_of_text|>` is the raw pretraining end of
-# document token. The tokenizer reports `<|end_of_text|>` as its `eos_token`, and TRL takes its stop
-# token from the tokenizer rather than from the model's `generation_config`, which does list both.
-# 
-# Left alone, that means rollouts never stop at the end of the reply. The model finishes its answer,
-# emits `<|eot|>`, and then simply starts another assistant turn and keeps going until it hits the
-# length limit. Every completion comes back truncated, and with `mask_truncated_completions` on, every
-# completion gets masked out of the loss. Point the tokenizer at `<|eot|>` and it behaves.
+# Set the tokenizer’s stop token to `<|eot|>` so each rollout stops at the end of the reply.
 
 # In[ ]:
 
@@ -198,6 +93,7 @@ print(model.config.model_type, type(model).__name__)
 _text_tokenizer = getattr(tokenizer, "tokenizer", tokenizer)
 print("eos before:", _text_tokenizer.eos_token, _text_tokenizer.eos_token_id)
 _text_tokenizer.eos_token = "<|eot|>"
+model.generation_config.max_length = None  # Use the rollout budget for generation.
 print("eos after :", _text_tokenizer.eos_token, _text_tokenizer.eos_token_id)
 
 # keep the model's own generation config listing both, so plain model.generate() also stops
@@ -208,8 +104,7 @@ model.generation_config.eos_token_id = sorted({
 print("generation_config.eos_token_id:", model.generation_config.eos_token_id)
 
 
-# Now the LoRA adapters. We only train the language layers. The vision tower is not used by this task
-# at all, so adapting it would just cost memory for gradients that never see a useful signal.
+# Train LoRA adapters on the language layers and keep the vision encoder frozen.
 
 # In[ ]:
 
@@ -233,14 +128,7 @@ model = FastModel.get_peft_model(
 # <a name="Data"></a>
 # ### The Muse Glimmer chat format
 # 
-# Muse Glimmer does not use ChatML and it does not use the Llama format. It uses ATEM, where every turn is
-# `<|start|>ROLE<|message|>...<|eot|>` and the assistant additionally declares who it is talking to
-# with `to=self` for private reasoning and `to=user` for the reply. The private channel is terminated
-# by `<|eom|>`, which is deliberately not an end of generation token, so the model keeps going and
-# opens a second assistant turn for the real answer.
-# 
-# Rather than hardcoding those strings, we recover them from the tokenizer by rendering a probe
-# conversation with a sentinel answer in it and looking at what ends up either side.
+# Muse uses `to=self` for reasoning and `to=user` for the final answer. Read the reply markers from the chat template.
 
 # In[ ]:
 
@@ -264,73 +152,36 @@ print("ANSWER_PREFIX =", repr(ANSWER_PREFIX))
 print("ANSWER_SUFFIX =", repr(ANSWER_SUFFIX))
 
 
-# So a full Muse Glimmer completion looks like this, starting from the generation prompt which stops right
-# after `<|start|>assistant`:
+# Only the `to=user` reply counts for correctness. Here the answer is `72`.
 # 
 # ```
 #  to=self<|message|>48 / 2 = 24, and 48 + 24 = 72.<|eom|><|start|>assistant to=user<|message|>72<|eot|>
 # ```
-# 
-# There is one wrinkle that matters for the reward functions. TRL decodes completions with
-# `skip_special_tokens=True` before handing them to us, and `<|start|>`, `<|message|>`, `<|eom|>` and
-# `<|eot|>` are all registered as special tokens. So what a reward function actually receives is the
-# same string with the markers removed:
-# 
-# ```
-#  to=selfLet me work it out. 48 / 2 = 24, and 48 + 24 = 72.assistant to=user72
-# ```
-# 
-# The `to=self` and `to=user` recipients survive, because they are ordinary text rather than special
-# tokens. That is enough to split the channels reliably. The helper below handles both forms, so it
-# keeps working if you ever decode the rollouts yourself with the markers left in.
 
 # In[ ]:
 
 
-RECIPIENT_USER = ANSWER_PREFIX.split("to=")[1].split("<|message|>")[0].strip()  # "user"
-USER_CHANNEL   = "to=" + RECIPIENT_USER
-print("splitting the reply channel on", repr(USER_CHANNEL))
-
 def split_channels(text):
-    """Return (reasoning, answer): the reply follows the last to=user marker."""
-    if text is None: return "", ""
-    idx = text.rfind(USER_CHANNEL)
-    if idx == -1:
-        return text.strip(), ""          # never opened a reply channel
-    reasoning = text[:idx]
-    answer    = text[idx + len(USER_CHANNEL):]
-    # drop whatever markup is left over on either side
-    for marker in ("<|message|>", "<|eom|>", "<|eot|>", "<|start|>", "assistant", "to=self"):
-        reasoning = reasoning.replace(marker, " ")
-    answer = answer.replace("<|message|>", "")
-    for marker in ("<|eom|>", "<|eot|>", "<|start|>"):
-        answer = answer.split(marker)[0]
-    return reasoning.strip(), answer.strip()
+    turns = ("<|start|>assistant" + text).strip().split("<|eom|>")
+    reasoning = "\n".join(turns[:-1]).replace("<|start|>assistant to=self<|message|>", "").strip()
+    last = turns[-1].strip()
+    if any(ANSWER_PREFIX in part for part in turns[:-1]):
+        return reasoning, ""
+    if not last.startswith(ANSWER_PREFIX) or not last.endswith(ANSWER_SUFFIX):
+        return reasoning, ""
+    reply = last[len(ANSWER_PREFIX):-len(ANSWER_SUFFIX)].strip()
+    return reasoning, "" if "<|" in reply else reply
 
-# sanity check on both decodings of the same completion
-_with    = " to=self<|message|>48/2 = 24, 48+24 = 72.<|eom|>" + ANSWER_PREFIX + "72" + ANSWER_SUFFIX
-# tokenizer is a MuseGlimmerProcessor, so text is passed by keyword
-_ids     = tokenizer(text = _with, add_special_tokens = False)["input_ids"]
-if len(_ids) and isinstance(_ids[0], (list, tuple)): _ids = _ids[0]
-_without = tokenizer.decode(_ids, skip_special_tokens = True)
-print("markers kept   ->", split_channels(_with))
-print("markers dropped ->", split_channels(_without))
-assert split_channels(_with)[1] == "72" and split_channels(_without)[1] == "72"
+_with = " to=self<|message|>48/2 = 24, 48+24 = 72.<|eom|>" + ANSWER_PREFIX + "72" + ANSWER_SUFFIX
+assert split_channels(_with)[1] == "72"
+assert split_channels(" to=user<|message|>72<|eot|>")[1] == "72"
+assert not split_channels(" to=self<|message|>reply to=user 72<|eot|>")[1]
+assert not split_channels(" to=user<|message|>72")[1]
 
 
-# ### Data prep
+# ### Prepare DeepScaleR problems
 # 
-# DeepScaleR answers are already reduced to a single final answer, but some of them are LaTeX
-# expressions rather than plain numbers. We keep only the problems whose answer is a bare integer or
-# decimal, so the reward function has something exact to compare against. That still leaves about
-# 25000 problems out of 40315.
-# 
-# The Muse Glimmer chat template also takes a `reasoning_strength`, which it renders into the system turn as
-# a `Reasoning strength: ...` line. It defaults to `high`, and on high the model will happily spend
-# several hundred tokens restating the question before it answers. We set it to `low`, which is the
-# same trick the gpt-oss RL notebook uses with `reasoning_effort`. TRL passes anything you put in a
-# `chat_template_kwargs` column straight through to `apply_chat_template`, so it travels with the
-# dataset.
+# Keep questions with numeric answers and set `reasoning_strength` to `low` to leave room for the final reply.
 
 # In[ ]:
 
@@ -346,10 +197,15 @@ SYSTEM_PROMPT = (
     "final answer as a bare number and nothing else. No units, no words, no working out in the reply."
 )
 
-IS_NUMERIC = re.compile(r"^-?\d+(?:\.\d+)?$")
+IS_NUMERIC = re.compile(r"^-?(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?$")
 
 raw = load_dataset("agentica-org/DeepScaleR-Preview-Dataset", split = "train")
-raw = raw.filter(lambda x: IS_NUMERIC.match(str(x["answer"]).strip().replace(",", "")) is not None)
+raw = raw.filter(lambda x: IS_NUMERIC.match(str(x["answer"]).strip()) is not None)
+# Some questions are in the dataset twice, with different answers: drop them
+answers = {}
+for problem, answer in zip(raw["problem"], raw["answer"]):
+    answers.setdefault(problem, set()).add(float(str(answer).replace(",", "")))
+raw = raw.filter(lambda x: len(answers[x["problem"]]) == 1)
 print("problems with a plain numeric answer:", len(raw))
 
 dataset = raw.map(lambda x: {
@@ -358,31 +214,13 @@ dataset = raw.map(lambda x: {
         {"role": "user",   "content": x["problem"]},
     ],
     "answer": str(x["answer"]).strip().replace(",", ""),
-    # "low" keeps the private reasoning short enough to fit max_completion_length
-    "chat_template_kwargs": {"reasoning_strength": REASONING_STRENGTH},
 }, remove_columns = raw.column_names)
 
 print(dataset[0]["prompt"][1]["content"][:400])
 print("gold:", dataset[0]["answer"])
 
 
-# We check how long the prompts actually are so we can set the length budget honestly instead of
-# guessing. Anything longer than the cut off gets dropped, because a truncated question has no correct
-# answer and would only inject noise into the reward.
-# 
-# Prompts are the easy half. The measurement that actually decides this notebook is how long the
-# *completions* need to be. Sampling 24 problems from each of two datasets at `reasoning_strength`
-# low, and letting the model run to 2560 tokens:
-# 
-# | dataset | median | 90th pct | hit the 2560 cap | answered correctly |
-# |---|---|---|---|---|
-# | GSM8K | 148 | 352 | 0 of 24 | 22 of 24 |
-# | DeepScaleR, numeric answers | 454 | 2560 | 3 of 24 | 19 of 24 |
-# 
-# Two things follow. Grade school problems are already solved, 22 out of 24, so GRPO on them would
-# spend most steps with every rollout in the group scoring identically and an advantage of exactly
-# zero. And competition problems need a completion budget in the low thousands, not the few hundred
-# tokens a smaller model would need. Both of those are set accordingly below.
+# Drop prompts longer than 384 tokens. On two T4s, that leaves 1,152 tokens for reasoning and the reply.
 
 # In[ ]:
 
@@ -447,7 +285,7 @@ print("\ngold answer:", dataset[0]["answer"])
 #    system prompt asked for. This is the shaping term that gets the model moving early.
 # 3. `answer_is_correct` is the real objective: does the number match the gold answer.
 # 
-# The magnitudes are deliberately ordered so that being correct dominates being tidy.
+# When both answers are correct, a small bonus favors the shorter solution. It is at most 0.1 points, compared with 4 points for correctness. Set `LENGTH_BONUS` to zero to turn it off.
 
 # In[ ]:
 
@@ -456,14 +294,12 @@ import re
 
 NUMBER = re.compile(r"-?\d+(?:\.\d+)?")
 
-def _completion_text(completion):
-    if isinstance(completion, list):
-        return completion[0]["content"] if completion else ""
-    return completion
+def _completion_text(ids):
+    return _text_tokenizer.decode(ids, skip_special_tokens = False)
 
-def channel_format(completions, **kwargs):
+def channel_format(completion_ids, **kwargs):
     scores = []
-    for completion in completions:
+    for completion in completion_ids:
         reasoning, answer = split_channels(_completion_text(completion))
         score = 0.0  # reward opening the reply channel, and thinking first
         if answer:            score += 1.0   # opened a reply channel and put something on it
@@ -472,12 +308,12 @@ def channel_format(completions, **kwargs):
         scores.append(score)
     return scores
 
-def answer_is_a_number(completions, **kwargs):
+def answer_is_a_number(completion_ids, **kwargs):
     scores = []
-    for completion in completions:
+    for completion in completion_ids:
         _, answer = split_channels(_completion_text(completion))
         found = NUMBER.findall(answer.replace(",", ""))
-        if len(found) == 1 and answer.replace(",", "").strip() == found[0]:
+        if IS_NUMERIC.fullmatch(answer):
             scores.append(1.0)   # a bare number, exactly as asked
         elif len(found) >= 1:
             scores.append(0.25)  # a number, but wrapped in other text
@@ -485,22 +321,20 @@ def answer_is_a_number(completions, **kwargs):
             scores.append(-0.5)
     return scores
 
+LENGTH_BONUS = 0.1
 PRINT_EVERY = 5
 _printed = 0
 
-def answer_is_correct(prompts, completions, answer, **kwargs):
+def answer_is_correct(completion_ids, answer, **kwargs):
     global _printed
     scores = []
-    for completion, gold in zip(completions, answer):
+    for completion, gold in zip(completion_ids, answer):
         text = _completion_text(completion)
         reasoning, reply = split_channels(text)
-        found = NUMBER.findall(reply.replace(",", ""))
-        got = found[-1] if found else None
-        correct = False
-        if got is not None:
-            try: correct = abs(float(got) - float(gold)) < 1e-6
-            except ValueError: correct = False
-        scores.append(4.0 if correct else -0.5)
+        got = reply.replace(",", "")
+        correct = bool(IS_NUMERIC.fullmatch(reply)) and abs(float(got) - float(gold)) < 1e-6
+        bonus = LENGTH_BONUS * (1 - len(completion) / max_completion_length)
+        scores.append(4.0 + bonus if correct else -0.5)
         if _printed % PRINT_EVERY == 0:
             print("-" * 60)
             print("reasoning:", reasoning[:300])
@@ -518,38 +352,16 @@ _good = " to=self<|message|>48/2=24, 48+24=72.<|eom|>" + ANSWER_PREFIX + "72" + 
 _bad  = " to=self<|message|>I think it is about seventy.<|eom|>" + ANSWER_PREFIX + "about seventy" + ANSWER_SUFFIX
 _none = " to=self<|message|>72<|eom|>"
 for name, c in [("good", _good), ("bad", _bad), ("no reply", _none)]:
+    ids = [_text_tokenizer.encode(c, add_special_tokens = False)]
     print(f"{name:9s}",
-          channel_format([c]), answer_is_a_number([c]),
-          answer_is_correct(prompts = [None], completions = [c], answer = ["72"]))
+          channel_format(ids), answer_is_a_number(ids),
+          answer_is_correct(ids, answer = ["72"]))
 
 
 # <a name="Train"></a>
 # ### Train the model
 # 
-# A few notes on the settings, because the memory budget on a 28B model in 4-bit is tight:
-# 
-# * `num_generations = 4` is the group size. GRPO needs at least 2 to have anything to compare, and
-#   every extra completion is another full sequence held in memory during the log probability passes.
-# * `per_device_train_batch_size = 4` with `num_generations = 4` means one unique question per step.
-#   Raise `gradient_accumulation_steps` rather than the batch size if you want smoother updates.
-# * `max_completion_length = 2688` is sized from the measurement above, not guessed. It is the single
-#   most important setting here. Competition problems need a long private reasoning channel, and a
-#   completion that runs out of budget never reaches its reply, so it scores as a formatting failure
-#   no matter how good the reasoning was. At 896 tokens 16 of 20 steps came back fully truncated and
-#   the whole step contributed nothing.
-# * We use GSPO, which does importance sampling at the sequence level instead of the token level and
-#   is noticeably more stable on long completions.
-# * `mask_truncated_completions = True` drops rollouts that hit the length limit. A truncated
-#   completion has no reply channel, so it would otherwise be graded as a formatting failure for a
-#   reason that has nothing to do with the policy.
-# * `optim = "adamw_8bit"` because at rank 8 the optimiser state is small, but there is no reason to
-#   spend the memory anyway.
-# 
-# Leave compilation alone. Do not set `UNSLOTH_COMPILE_DISABLE=1` if you use gradient accumulation on
-# this model, because on model classes that set `accepts_loss_kwargs = False`, and Muse Glimmer is one of
-# them, disabling compilation makes the loss and the gradients get divided by the accumulation count a
-# second time. It is completely silent and the effective learning rate ends up several times too
-# small.
+# GRPO compares two replies per problem on dual T4s and four on an A100. Truncated replies are excluded from the loss.
 
 # In[ ]:
 
@@ -558,6 +370,7 @@ from trl import GRPOConfig, GRPOTrainer
 
 
 training_args = GRPOConfig(
+    chat_template_kwargs = {"reasoning_strength": REASONING_STRENGTH},
     temperature   = 1.0,
     learning_rate = 5e-6,
     adam_beta1    = 0.9,
@@ -590,34 +403,7 @@ training_args = GRPOConfig(
 )
 
 
-# And now the trainer. The column everyone watches is `reward`, and it should climb, but on this task
-# the more informative one is **`frac_reward_zero_std`**. GRPO learns from the spread of rewards inside
-# a group. If all four rollouts of a prompt score the same, the advantage is exactly zero and that step
-# teaches the model nothing, however long it took to generate.
-# 
-# That is not hypothetical here. Over a 10 step run every single group agreed with itself:
-# 
-# | step | reward | reward_std | clipped | step time |
-# |---|---|---|---|---|
-# | 1 | 6.50 | 0.00 | 0.00 | 40 s |
-# | 2 | -1.50 | 0.00 | 1.00 | 353 s |
-# | 3 | 6.50 | 0.00 | 0.00 | 184 s |
-# | 4 | 6.50 | 0.00 | 0.00 | 138 s |
-# | 5 | 6.50 | 0.00 | 0.00 | 65 s |
-# | 6 | -1.50 | 0.00 | 1.00 | 395 s |
-# | 7 | -1.50 | 0.00 | 1.00 | 396 s |
-# | 8 | 6.50 | 0.00 | 0.00 | 358 s |
-# | 9 | -1.50 | 0.00 | 1.00 | 389 s |
-# | 10 | 6.50 | 0.00 | 0.00 | 252 s |
-# 
-# Muse Glimmer is strong enough that when it can do a problem all four rollouts get it, and when the problem
-# needs more reasoning than the budget allows all four run out together. Ten steps is a small sample,
-# and mixed groups do occur, but if `frac_reward_zero_std` sits near 1 for a hundred steps the run is
-# not learning and the fix is to raise `num_generations` to 8 or 16 so that groups have a chance to
-# disagree. That costs memory and step time in direct proportion.
-# 
-# `rewards/answer_is_correct/mean` is the one that actually means the model got the maths right. The
-# other two only tell you it is formatting its reply properly.
+# Watch `frac_reward_zero_std`. When every reply to a problem gets the same reward, GRPO gets no learning signal from that group.
 
 # In[ ]:
 
@@ -633,16 +419,21 @@ trainer = GRPOTrainer(
     args = training_args,
     train_dataset = dataset,
 )
-trainer.train()
+# Keep overlapping checkpoint replays from changing Dynamo's tracing state.
+if on_kaggle:
+    with torch.autograd.set_multithreading_enabled(False):
+        trainer.train()
+else:
+    trainer.train()
 
 
 # In[ ]:
 
 
-import torch
-peak = torch.cuda.max_memory_reserved() / 1024 ** 3
-total = torch.cuda.get_device_properties(0).total_memory / 1024 ** 3
-print(f"peak reserved VRAM {peak:.2f} GiB out of {total:.2f} GiB")
+for i in range(_n):
+    peak = torch.cuda.max_memory_reserved(i) / 2**30
+    total = torch.cuda.get_device_properties(i).total_memory / 2**30
+    print(f"GPU {i} peak reserved VRAM {peak:.2f} GiB out of {total:.2f} GiB")
 
 
 # <a name="Inference"></a>
@@ -683,8 +474,9 @@ print("gold answer :", example["answer"])
 # In[ ]:
 
 
-model.save_pretrained("muse_glimmer_lora")      # Local saving
-tokenizer.save_pretrained("muse_glimmer_lora")
+adapter_dir = "muse_glimmer_grpo_lora"
+model.save_pretrained(adapter_dir)      # Local saving
+tokenizer.save_pretrained(adapter_dir)
 # model.push_to_hub("your_name/muse_glimmer_lora", private = True)
 # tokenizer.push_to_hub("your_name/muse_glimmer_lora", private = True)
 
@@ -696,20 +488,18 @@ tokenizer.save_pretrained("muse_glimmer_lora")
 
 from safetensors import safe_open
 
-n_nonzero = 0
-with safe_open("muse_glimmer_lora/adapter_model.safetensors", framework = "pt") as f:
-    for key in f.keys():
-        tensor = f.get_tensor(key)
-        n_zeros = (tensor == 0).sum() / tensor.numel()
-        assert n_zeros.item() != tensor.numel()
-        if n_zeros.item() < 1.0: n_nonzero += 1
-print(n_nonzero, "adapter tensors are non zero")
+with safe_open(f"{adapter_dir}/adapter_model.safetensors", framework = "pt") as f:
+    matrices = [f.get_tensor(k) for k in f.keys() if ".lora_B." in k]
+    assert matrices and all(torch.isfinite(t).all() for t in matrices)
+    changed = sum(torch.count_nonzero(t).item() > 0 for t in matrices)
+    assert changed, "No adapter updates. Check for tied or truncated completions."
+    print(changed, "LoRA B matrices changed from zero")
 
 
 # ### Merging to 16-bit
 # 
 # If you want a standalone checkpoint rather than adapters, merge back to 16-bit. The result is about
-# 56 GB on disk, and loading it needs the private `transformers` build just like the base model does.
+# 56 GB on disk, and loading it needs the pinned `transformers` release just like the base model does.
 # 
 # There is no GGUF export cell in this notebook on purpose. `save_pretrained_gguf` drives upstream
 # llama.cpp, which has no `muse-glimmer` architecture, so it cannot convert this model and the cell would only

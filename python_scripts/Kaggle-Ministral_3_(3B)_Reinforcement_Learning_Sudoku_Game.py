@@ -41,7 +41,7 @@
 # # In[ ]:
 # 
 # 
-# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128\n!pip install unsloth\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==5.3.0\n!pip install --no-deps trl==0.22.2\n')
+# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install unsloth\n!unsloth install-kernels xformers\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==5.3.0\n!pip install --no-deps trl==0.22.2\n')
 # 
 # 
 # # ### Unsloth
@@ -494,7 +494,7 @@ print("=" * 50)
 print("BASE MODEL OUTPUT (before RL training):")
 print("=" * 50)
 _ = model.generate(
-    **tokenizer(images = None,text = text, return_tensors = "pt").to("cuda"),
+    **tokenizer(images = None,text = text, add_special_tokens = False, return_tensors = "pt").to("cuda"),
     temperature = 1.0,
     max_new_tokens = 512,
     streamer = TextStreamer(tokenizer, skip_prompt = False),
@@ -810,7 +810,7 @@ text = tokenizer.apply_chat_template(
 from transformers import TextStreamer
 
 _ = model.generate(
-    **tokenizer(images = None,text = text, return_tensors = "pt").to("cuda"),
+    **tokenizer(images = None,text = text, add_special_tokens = False, return_tensors = "pt").to("cuda"),
     temperature = 1.0,
     max_new_tokens = 512,
     streamer = TextStreamer(tokenizer, skip_prompt = False),

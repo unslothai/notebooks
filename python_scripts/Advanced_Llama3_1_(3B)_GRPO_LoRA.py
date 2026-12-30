@@ -51,8 +51,9 @@
 #     except: get_numpy = "numpy"; get_pil = "pillow"
 #     try: import subprocess; is_t4 = "Tesla T4" in str(subprocess.check_output(["nvidia-smi"]))
 #     except: is_t4 = False
+#     get_ipython().system('echo "numba>=0.61.2" > /tmp/unsloth_vllm_overrides.txt # vLLM pins numba==0.61.2 (numpy<2.3), Colab ships a newer numpy')
 #     get_vllm, get_triton = ("vllm==0.11.2", "triton") if is_t4 else ("vllm==0.15.1", "triton")
-#     get_ipython().system('uv pip install -qqq --upgrade          unsloth {get_vllm} {get_numpy} {get_pil} torchvision bitsandbytes xformers')
+#     get_ipython().system('uv pip install -qqq --upgrade --override /tmp/unsloth_vllm_overrides.txt          unsloth {get_vllm} {get_numpy} {get_pil} torchvision bitsandbytes xformers')
 #     get_ipython().system('uv pip install -qqq {get_triton}')
 #     try:
 #         import importlib.metadata as _md; torch_version = tuple(int(p) for p in _md.version("torch").split("+")[0].split(".")[:2])
@@ -243,6 +244,12 @@ def match_format_approximately(completions, **kwargs):
 # In[ ]:
 
 
+def same_answer(guess, answer):
+    # 52.0 and 52 or 1,234 and 1234 are the same number, everything else has to match as text
+    guess, answer = guess.strip(), answer.strip()
+    try: return float(re.sub(r",(?=\d{3}(?!\d))", "", guess)) == float(re.sub(r",(?=\d{3}(?!\d))", "", answer))
+    except ValueError: return guess == answer
+
 def check_answer(prompts, completions, answer, **kwargs):
     question = prompts[0][-1]["content"]
     responses = [completion[0]["content"] for completion in completions]
@@ -262,8 +269,8 @@ def check_answer(prompts, completions, answer, **kwargs):
         # Correct answer gets 3 points!
         if guess == true_answer:
             score += 3.0
-        # Match if spaces are seen, but less reward
-        elif guess.strip() == true_answer.strip():
+        # Match if spaces are seen or the number is written in another way, but less reward
+        elif same_answer(guess, true_answer):
             score += 1.5
         else:
             # We also reward it if the answer is close via ratios!
@@ -326,7 +333,7 @@ def check_numbers(prompts, completions, answer, **kwargs):
             continue
         # Convert to numbers
         try:
-            true_answer = float(true_answer.strip())
+            true_answer = float(true_answer.strip().replace(",", ""))
             # Remove commas like in 123,456
             guess       = float(guess.strip().replace(",", ""))
             scores.append(1.5 if guess == true_answer else -0.5)

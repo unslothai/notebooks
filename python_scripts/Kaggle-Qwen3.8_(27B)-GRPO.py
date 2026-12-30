@@ -318,6 +318,11 @@ IS_NUMERIC = re.compile(r"^-?\d+(?:\.\d+)?$")
 
 raw = load_dataset("agentica-org/DeepScaleR-Preview-Dataset", split = "train")
 raw = raw.filter(lambda x: IS_NUMERIC.match(str(x["answer"]).strip().replace(",", "")) is not None)
+# Some questions are in the dataset twice, with different answers: drop them
+answers = {}
+for problem, answer in zip(raw["problem"], raw["answer"]):
+    answers.setdefault(problem, set()).add(float(str(answer).replace(",", "")))
+raw = raw.filter(lambda x: len(answers[x["problem"]]) == 1)
 print("problems with a plain numeric answer:", len(raw))
 
 dataset = raw.map(lambda x: {

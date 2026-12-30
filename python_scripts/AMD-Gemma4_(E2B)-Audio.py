@@ -112,13 +112,10 @@ from datasets import load_dataset,Audio,concatenate_datasets
 
 dataset = load_dataset("kadirnar/Emilia-DE-B000000", split = "train")
 
-# Select a single audio sample to reserve for testing.
-# This index is chosen from the full dataset before we create the smaller training split.
-test_audio = dataset[7546]
-
-dataset = dataset.select(range(3000))
-
+# Decode both the held-out clip and the training clips at the model's sample rate.
 dataset = dataset.cast_column("audio", Audio(sampling_rate = 16000))
+test_audio = dataset[7546]
+dataset = dataset.select(range(3000))
 
 
 # In[6]:
@@ -158,7 +155,7 @@ messages = [
 do_gemma_4_inference(messages, max_new_tokens = 256)
 
 
-# <h3>Baseline Model Performance: 32.43% Word Error Rate (WER) for this sample !</h3>
+# Compare this transcript with the reference above. After training, we will transcribe the same 16 kHz clip again.
 
 # # Let's finetune Gemma 4!
 # 
@@ -205,43 +202,38 @@ model = FastModel.get_peft_model(
 # In[9]:
 
 
-def format_intersection_data(samples: dict) -> dict[str, list]:
-    """Format intersection dataset to match expected message format"""
-    formatted_samples = {"messages": []}
-    for idx in range(len(samples["audio"])):
-        audio = samples["audio"][idx]["array"]
-        label = str(samples["text"][idx])
-
-        message = [
-            {
-                "role": "system",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": "You are an assistant that transcribes speech accurately.",
-                    }
-                ],
-            },
-            {
-                "role": "user",
-                "content": [
-                    {"type": "audio", "audio": audio},
-                    {"type": "text", "text": "Please transcribe this audio."}
-                ]
-            },
-            {
-                "role": "assistant",
-                "content":[{"type": "text", "text": label}]
-            }
-        ]
-        formatted_samples["messages"].append(message)
-    return formatted_samples
+def transcription_messages(label):
+    # The collator reads the waveform from the audio column.
+    return [
+        {
+            "role": "system",
+            "content": [
+                {
+                    "type": "text",
+                    "text": "You are an assistant that transcribes speech accurately.",
+                }
+            ],
+        },
+        {
+            "role": "user",
+            "content": [
+                {"type": "audio"},
+                {"type": "text", "text": "Please transcribe this audio."}
+            ]
+        },
+        {
+            "role": "assistant",
+            "content":[{"type": "text", "text": str(label)}]
+        }
+    ]
 
 
 # In[10]:
 
 
-dataset = dataset.map(format_intersection_data, batched = True, batch_size = 4, num_proc = 4)
+dataset = dataset.add_column(
+    "messages", [transcription_messages(text) for text in dataset["text"]]
+)
 
 
 # <a name="Train"></a>

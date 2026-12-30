@@ -33,7 +33,7 @@
 # # In[ ]:
 # 
 # 
-# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128\n!pip install unsloth\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.22.2\n!git clone https://github.com/SparkAudio/Spark-TTS && git -C Spark-TTS checkout --quiet 2f1ea9082400547242641f5271b6f941c9f439d1\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install omegaconf einx "{_torchcodec}" "datasets>=3.4.1,<4.0.0"\n')
+# get_ipython().run_cell_magic('capture', '', 'import os\n\n!pip install pip3-autoremove\n!pip install unsloth\n!unsloth install-kernels xformers\n!pip install --no-deps --upgrade "torchao>=0.16.0"\n!pip install transformers==4.57.6\n!pip install --no-deps trl==0.22.2\n!git clone https://github.com/SparkAudio/Spark-TTS && git -C Spark-TTS checkout --quiet 2f1ea9082400547242641f5271b6f941c9f439d1\nimport importlib.metadata as _md\ntry: _tv = tuple(int(x) for x in _md.version("torch").split("+")[0].split(".")[:2])\nexcept Exception: _tv = (2, 11)\n_torchcodec = {(2, 11): "torchcodec>=0.11.0", (2, 10): "torchcodec==0.10.*", (2, 9): "torchcodec==0.9.*", (2, 8): "torchcodec==0.7.*", (2, 7): "torchcodec==0.5.*"}.get(_tv, "torchcodec>=0.12.0" if _tv >= (2, 12) else "torchcodec")\n!pip install omegaconf einx "{_torchcodec}" "datasets>=3.4.1,<4.0.0"\n')
 # 
 # 
 # # ### Unsloth
@@ -74,13 +74,13 @@ model, tokenizer = FastModel.from_pretrained(
     model_name = f"Spark-TTS-0.5B/LLM",
     max_seq_length = max_seq_length,
     dtype = torch.float32, # Spark seems to only work on float32 for now
-    full_finetuning = True, # We support full finetuning now!
+    full_finetuning = True, # We support full finetuning now! For LoRA set it to False and dtype to torch.bfloat16
     load_in_4bit = False,
     #token = "YOUR_HF_TOKEN", # HF Token for gated models
 )
 
 
-# We now add LoRA adapters so we only need to update 1 to 10% of all parameters!
+# We train the whole model, since `full_finetuning = True` above. The next cell only does something if you set it to `False`: then it adds LoRA adapters.
 
 # In[ ]:
 
@@ -474,17 +474,17 @@ if __name__ == "__main__":
 
 # <a name="Save"></a>
 # ### Saving, loading finetuned models
-# To save the final model as LoRA adapters, either use Hugging Face's `push_to_hub` for an online save or `save_pretrained` for a local save.
+# To save the final model, either use Hugging Face's `push_to_hub` for an online save or `save_pretrained` for a local save.
 # 
-# **[NOTE]** This ONLY saves the LoRA adapters, and not the full model. To save to 16bit or GGUF, scroll down!
+# **[NOTE]** This saves the full model, as we trained all of it. With `full_finetuning = False` it ONLY saves the LoRA adapters. To save to 16bit, scroll down!
 
 # In[ ]:
 
 
-model.save_pretrained("spark_tts_lora")  # Local saving
-tokenizer.save_pretrained("spark_tts_lora")
-# model.push_to_hub("your_name/spark_tts_lora", token = "YOUR_HF_TOKEN") # Online saving
-# tokenizer.push_to_hub("your_name/spark_tts_lora", token = "YOUR_HF_TOKEN") # Online saving
+model.save_pretrained("spark_tts_finetune")  # Local saving
+tokenizer.save_pretrained("spark_tts_finetune")
+# model.push_to_hub("your_name/spark_tts_finetune", token = "YOUR_HF_TOKEN") # Online saving
+# tokenizer.push_to_hub("your_name/spark_tts_finetune", token = "YOUR_HF_TOKEN") # Online saving
 
 
 # ### Saving to float16
@@ -502,13 +502,13 @@ if False: model.push_to_hub_merged("HF_USERNAME/spark_tts_finetune_16bit", token
 if False: model.save_pretrained_merged("spark_tts_finetune_4bit", tokenizer, save_method = "merged_4bit",)
 if False: model.push_to_hub_merged("HF_USERNAME/spark_tts_finetune_4bit", tokenizer, save_method = "merged_4bit", token = "YOUR_HF_TOKEN")
 
-# Just LoRA adapters
+# Just LoRA adapters (only after training with full_finetuning = False)
 if False:
-    model.save_pretrained("spark_tts_lora")
-    tokenizer.save_pretrained("spark_tts_lora")
+    model.save_pretrained("spark_tts_finetune")
+    tokenizer.save_pretrained("spark_tts_finetune")
 if False:
-    model.push_to_hub("HF_USERNAME/spark_tts_lora", token = "YOUR_HF_TOKEN")
-    tokenizer.push_to_hub("HF_USERNAME/spark_tts_lora", token = "YOUR_HF_TOKEN")
+    model.push_to_hub("HF_USERNAME/spark_tts_finetune", token = "YOUR_HF_TOKEN")
+    tokenizer.push_to_hub("HF_USERNAME/spark_tts_finetune", token = "YOUR_HF_TOKEN")
 
 
 # And we're done! If you have any questions on Unsloth, we have a [Discord](https://discord.gg/unsloth) channel! If you find any bugs or want to keep updated with the latest LLM stuff, or need help, join projects etc, feel free to join our Discord!

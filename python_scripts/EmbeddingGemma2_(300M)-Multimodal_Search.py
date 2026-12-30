@@ -199,7 +199,7 @@ print("truncated shape:", small.shape)
 # In[ ]:
 
 
-import soundfile as sf, numpy as np, pyarrow.parquet as pq
+import soundfile as sf, numpy as np, pandas as pd, pyarrow.parquet as pq
 clotho_path = hf_hub_download("mteb/Clotho", "data/test-00000-of-00005.parquet", repo_type = "dataset")
 clotho = pq.read_table(clotho_path).to_pylist()
 
@@ -208,9 +208,12 @@ clips = [] # file paths: sentence-transformers decodes (and resamples) audio fil
 for r in clotho:
     path = f"clotho/{r['index'].rsplit('_', 1)[-1]}.wav"
     open(path, "wb").write(r["audio"]["bytes"]); clips.append(path)
+# The five captions of every clip as published: the text column joins them with spaces, often without a period
+table = pd.read_csv("https://zenodo.org/records/4783391/files/clotho_captions_validation.csv").filter(like = "caption_")
+published = {" ".join(row): row for row in table.values.tolist()}
 sound_captions, caption_to_clip = [], []
 for i, r in enumerate(clotho):
-    for c in [c.strip() + "." for c in r["text"].split(". ") if c.strip()]:
+    for c in published[r["text"]]:
         sound_captions.append(c); caption_to_clip.append(i)
 print(len(clips), "clips,", len(sound_captions), "captions")
 
@@ -221,7 +224,7 @@ def search_sounds(text, k = 2):
     q = model.encode(text, convert_to_tensor = True)
     scores = model.similarity(q, clip_embeddings)[0]
     for s, i in zip(*scores.topk(k)):
-        print(f"{s:.3f} | {clotho[i]['text'].split('. ')[0]}")
+        print(f"{s:.3f} | {published[clotho[i]['text']][0]}")
         display(Audio(filename = clips[i]))
 
 search_sounds("heavy rain falling on a roof")

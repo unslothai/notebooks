@@ -349,12 +349,14 @@ installation_content = update_or_append_pip_install(
     PIN_TRL,
 )
 
+# Not the cu128 index: next to Kaggle's resident torch it installs an mslk whose
+# library fails to load; install-kernels matches the resident torch and CUDA.
 installation_kaggle_content = """%%capture
 import os
 
 !pip install pip3-autoremove
-!pip install torch torchvision torchaudio xformers --index-url https://download.pytorch.org/whl/cu128
 !pip install unsloth
+!unsloth install-kernels xformers
 !pip install --no-deps --upgrade "torchao>=0.16.0"
 !pip install --upgrade transformers "huggingface_hub>=0.34.0" "datasets==4.3.0"
 """
@@ -1076,9 +1078,9 @@ installation_qwen3_8_content = update_or_append_pip_install(
     "transformers",
     "!pip install transformers==5.15.1",
 )
-# Written out rather than derived from installation_kaggle_content. That one opens
-# with `pip install torch torchvision torchaudio xformers --index-url .../cu128`,
-# which replaces Kaggle's entire preinstalled torch stack; on a T4 x2 kernel that
+# Written out rather than derived from installation_kaggle_content. That one used
+# to open with `pip install torch torchvision torchaudio xformers --index-url .../cu128`,
+# which replaced Kaggle's entire preinstalled torch stack; on a T4 x2 kernel that
 # spent 20 minutes and then left `import unsloth` failing. The GRPO Kaggle
 # notebooks use uv and leave Kaggle's torch alone, which is what works there.
 installation_qwen3_8_kaggle_content = """%%capture
@@ -1101,6 +1103,152 @@ except Exception:
 !uv pip install -qqq --no-deps --upgrade "torchao>=0.16.0"
 !uv pip install -qqq transformers==5.15.1
 !uv pip install -qqq --no-deps trl==0.22.2"""
+
+# Inkling 2 (Thinking Machines) is an `inkling2_loop` (Mini) / `inkling2` (Small)
+# checkpoint, and both landed in transformers 5.24.0. The Kaggle block is the
+# Qwen3.8 one with that pin: it leaves Kaggle's torch alone for the same reason.
+# trl 1.15.0 rather than 0.22.2: it is the newest unsloth_zoo allows and the
+# version the notebook was run against on 2x T4. Unsloth's Inkling 2 support
+# (unsloth#18812, unsloth-zoo#2657) is newer than the last release, so both
+# install from main until the next one.
+installation_inkling2_content = update_or_append_pip_install(
+    installation_content,
+    "transformers",
+    "!pip install transformers==5.24.0",
+)
+installation_inkling2_content = update_or_append_pip_install(
+    installation_inkling2_content,
+    "trl",
+    "!pip install --no-deps trl==1.15.0",
+)
+installation_inkling2_kaggle_content = installation_qwen3_8_kaggle_content.replace(
+    "!uv pip install -qqq transformers==5.15.1",
+    "!uv pip install -qqq transformers==5.24.0",
+).replace(
+    "!uv pip install -qqq --no-deps trl==0.22.2",
+    "!uv pip install -qqq --no-deps trl==1.15.0",
+)
+# trl 1.15.0 needs datasets >= 4.7.0; unsloth_zoo keeps it below 5.
+installation_inkling2_content = installation_inkling2_content.replace(
+    '"datasets==4.3.0"', '"datasets>=4.7.0,<5.0.0"'
+)
+installation_inkling2_kaggle_content = installation_inkling2_kaggle_content.replace(
+    '"datasets==4.3.0"', '"datasets>=4.7.0,<5.0.0"'
+)
+INKLING2_UNSLOTH_MAIN = (
+    '"unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo" '
+    '"unsloth @ git+https://github.com/unslothai/unsloth"'
+)
+installation_inkling2_content = (
+    installation_inkling2_content.rstrip("\n")
+    + "\n!pip install --no-deps --force-reinstall " + INKLING2_UNSLOTH_MAIN + "\n"
+)
+installation_inkling2_kaggle_content = (
+    installation_inkling2_kaggle_content.rstrip("\n")
+    + "\n!uv pip install -qqq --no-deps --force-reinstall " + INKLING2_UNSLOTH_MAIN + "\n"
+)
+assert '"datasets>=4.7.0,<5.0.0"' in installation_inkling2_content
+# DeepSeek-V4.1-Flash GGUF: `deepseek_v41` GGUF training is only on main (unsloth#20544), so the Inkling 2 block + `gguf`.
+installation_deepseek_v41_gguf_content = (
+    installation_inkling2_content.rstrip("\n") + '\n!pip install "gguf>=0.17.0"\n'
+)
+assert "transformers==5.24.0" in installation_inkling2_kaggle_content
+assert "trl==1.15.0" in installation_inkling2_kaggle_content
+assert '"datasets>=4.7.0,<5.0.0"' in installation_inkling2_kaggle_content
+
+# Transformers PR 52262 adds 1.5 image positions and fourfold video compression.
+def muse_glimmer_15_installation(path):
+    text = installation_inkling2_kaggle_content if "kaggle" in path else installation_inkling2_content
+    transformers = "transformers==5.15.0"
+    if "-vision" in path or "-multimodal" in path:
+        transformers = "https://github.com/huggingface/transformers/archive/db29288bb61f29535a855fa8611cf7c6d4b2c74e.zip"
+    if "-multimodal" in path:
+        text += "!pip install torchcodec\n"
+    return text.replace("transformers==5.24.0", transformers).replace("trl==1.15.0", "trl==1.9.2")
+
+# GGUF training (`gguf_packed = True`: LoRA on a GGUF whose blocks stay packed).
+# transformers 5.18.0 exactly: it is the first release whose GGUF quantizer can keep
+# the blocks packed, and the newest unsloth_zoo allows (<= 5.18.0). The `gguf`
+# package reads the file. trl 1.15.0 with datasets >= 4.7.0 as in the Inkling 2
+# block; unsloth 2026.11.13 is the first release with `gguf_packed`.
+GGUF_TRAINING_EXTRA = (
+    '!pip install --no-deps --upgrade "unsloth>=2026.11.13" "unsloth_zoo>=2026.11.13"\n'
+    '!pip install "gguf>=0.17.0"'
+)
+installation_gguf_training_content = update_or_append_pip_install(
+    installation_content,
+    "transformers",
+    "!pip install transformers==5.18.0",
+)
+installation_gguf_training_content = update_or_append_pip_install(
+    installation_gguf_training_content,
+    "trl",
+    "!pip install --no-deps trl==1.15.0",
+)
+installation_gguf_training_content = installation_gguf_training_content.replace(
+    '"datasets==4.3.0"', '"datasets>=4.7.0,<5.0.0"'
+).rstrip("\n") + "\n" + GGUF_TRAINING_EXTRA + "\n"
+# Kaggle keeps its resident torch, which may predate torchao 0.18.0's ScalingType import.
+installation_gguf_training_kaggle_content = installation_qwen3_8_kaggle_content.replace(
+    '!uv pip install -qqq --no-deps --upgrade "torchao>=0.16.0"',
+    build_vllm_torchao_spec_block() + '\n!uv pip install -qqq --no-deps --upgrade "{_torchao}"',
+).replace(
+    "!uv pip install -qqq transformers==5.15.1",
+    "!uv pip install -qqq transformers==5.18.0",
+).replace(
+    "!uv pip install -qqq --no-deps trl==0.22.2",
+    "!uv pip install -qqq --no-deps trl==1.15.0",
+).replace(
+    '"datasets==4.3.0"', '"datasets>=4.7.0,<5.0.0"'
+).rstrip("\n") + "\n" + GGUF_TRAINING_EXTRA.replace("!pip install", "!uv pip install -qqq") + "\n"
+for _block in (installation_gguf_training_content, installation_gguf_training_kaggle_content):
+    assert "transformers==5.18.0" in _block and "trl==1.15.0" in _block, _block
+    assert '"datasets>=4.7.0,<5.0.0"' in _block and '"gguf>=0.17.0"' in _block, _block
+assert '"{_torchao}"' in installation_gguf_training_kaggle_content
+# Qwen4-35B-A3B on a T4: offload_layers = "auto" needs the dense-linear LoRA reserve and host RAM sizing of unsloth_zoo 2026.12.3.
+installation_qwen4_gguf_training_content = installation_gguf_training_content.replace(
+    '"unsloth>=2026.11.13" "unsloth_zoo>=2026.11.13"', '"unsloth>=2026.12.4" "unsloth_zoo>=2026.12.3"'
+)
+assert '"unsloth_zoo>=2026.12.3"' in installation_qwen4_gguf_training_content
+# Kaggle runs torch 2.11 (Triton 3.6), which miscompiles the one-row GGUF GEMV split layout on a T4 and turns cached
+# decoding into garbage; unsloth_zoo main routes it to the flat layout. Move to the next unsloth_zoo release once it ships.
+installation_qwen4_gguf_training_kaggle_content = installation_gguf_training_kaggle_content.replace(
+    '"unsloth>=2026.11.13" "unsloth_zoo>=2026.11.13"',
+    '"unsloth>=2026.12.4" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"',
+)
+assert "unsloth-zoo" in installation_qwen4_gguf_training_kaggle_content
+# Kaggle UD-Q3/Q4_K_XL need offload_layers = "auto" planning newer than unsloth 2026.12.5: pin the next release once out.
+installation_qwen4_gguf_training_kaggle_git_content = installation_qwen4_gguf_training_kaggle_content.replace(
+    '"unsloth>=2026.12.4"', '"unsloth @ git+https://github.com/unslothai/unsloth"'
+)
+assert "unslothai/unsloth\"" in installation_qwen4_gguf_training_kaggle_git_content
+# Qwen4-35B-A3B NF4 / FP8 / BF16 safetensors (no GGUF): transformers registers qwen4_moe from 5.26.0, and the
+# FP8 checkpoint's block-128 experts load natively in 5.27.0. Unsloth main until the next release supports it.
+installation_qwen4_content = installation_qwen4_gguf_training_content.replace(
+    '!pip install "gguf>=0.17.0"\n', ""
+).replace(
+    "!pip install transformers==5.18.0", "!pip install transformers==5.27.0"
+).replace(
+    '"unsloth>=2026.12.4" "unsloth_zoo>=2026.12.3"',
+    '"unsloth @ git+https://github.com/unslothai/unsloth" "unsloth_zoo @ git+https://github.com/unslothai/unsloth-zoo"',
+).replace(
+    # --upgrade keeps the PyPI wheel when main carries the same version number; reinstall so main is what runs.
+    '!pip install --no-deps --upgrade "unsloth @ git+',
+    '!pip install --no-deps --force-reinstall "unsloth @ git+',
+)
+assert "gguf" not in installation_qwen4_content and "transformers==5.27.0" in installation_qwen4_content
+assert "unslothai/unsloth-zoo" in installation_qwen4_content and "--force-reinstall \"unsloth @" in installation_qwen4_content
+# --reinstall so main replaces a PyPI wheel carrying the same version number (UNSLOTH_FP16_INIT_SCALE is in main).
+installation_qwen4_kaggle_content = installation_qwen4_gguf_training_kaggle_git_content.replace(
+    '!uv pip install -qqq "gguf>=0.17.0"\n', ""
+).replace(
+    "!uv pip install -qqq transformers==5.18.0", "!uv pip install -qqq transformers==5.27.0"
+).replace(
+    '!uv pip install -qqq --no-deps --upgrade "unsloth @ git+',
+    '!uv pip install -qqq --no-deps --reinstall "unsloth @ git+',
+)
+assert "gguf" not in installation_qwen4_kaggle_content and "transformers==5.27.0" in installation_qwen4_kaggle_content
+assert '--reinstall "unsloth @ git+https://github.com/unslothai/unsloth"' in installation_qwen4_kaggle_content
 
 # KNOWLEDGE DISTILLATION INSTALLATION.
 #
@@ -1664,9 +1812,17 @@ AMD_SKIP_NOTEBOOKS = [
     "Unsloth_Studio.ipynb",
 ]
 
-# No Kaggle counterpart: Studio's launcher is Colab-only.
+# No Kaggle counterpart: Studio's launcher is Colab-only. Qwen3.8-Flash-Next needs one
+# 80 GB GPU and 195 GB of disk for its 186 GB FP8 checkpoint; Kaggle's GPUs are 16 GB.
 KAGGLE_SKIP_NOTEBOOKS = [
     "Unsloth_Studio.ipynb",
+    "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.ipynb",
+    # 217 GiB UD-IQ1_S GGUF with 36 layers streamed from host RAM: an A100 80 GB High-RAM (167 GB RAM, 236 GB disk).
+    "DeepSeek_V4.1_Flash_(748B-A16B)-Conversational.ipynb",
+    # NF4 / BF16 load the 114 GB 16-bit checkpoint; FP8 needs sm89+ (a T4 is sm75). Kaggle gets GGUF + bnb_4bit instead.
+    "Qwen4_(35B_A3B)-Conversational_NF4.ipynb",
+    "Qwen4_(35B_A3B)-Conversational_FP8.ipynb",
+    "Qwen4_(35B_A3B)-Conversational_BF16.ipynb",
 ]
 
 # Notebooks that live ONLY under nb/ (not original_template/) but for which we
@@ -1740,10 +1896,26 @@ README_MODEL_NAME_OVERRIDES = {
         "CodeForces CoT Reasoning",
 }
 
+# Colab-only Model-column prefix for nb/ notebooks needing more than a free T4 (Kaggle T4 has ~29 GB RAM).
+README_COLAB_TIER_LABELS = {
+    "Muse_Glimmer_1.5_(30B)-Conversational.ipynb": "A100",
+    "Muse_Glimmer_1.5_(30B)-GRPO.ipynb": "A100",
+    "Muse_Glimmer_1.5_(30B)-Vision.ipynb": "A100",
+    "Muse_Glimmer_1.5_(30B)-Multimodal.ipynb": "A100",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "T4 High-RAM",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "T4 High-RAM",
+    "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "L4",
+    "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "L4",
+    "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "G4",
+    "Qwen4_(35B_A3B)-Conversational_bnb_4bit.ipynb": "T4 High-RAM",
+}
+
 # Per-notebook overrides for the Type column, keyed by the prefix-stripped
 # basename. Fills the Type for notebooks whose filename carries no task keyword,
 # or blanks it where the Model name already carries the task.
 README_TYPE_OVERRIDES = {
+    "Muse_Glimmer_(30B)-GRPO.ipynb": "DeepScaleR Math",
+    "Muse_Glimmer_1.5_(30B)-Multimodal.ipynb": "Video and Image",
     "CodeForces-cot-Finetune_for_Reasoning_on_CodeForces.ipynb": "",
     # Embeddings
     "All_MiniLM_L6_v2.ipynb": "Embeddings",
@@ -1775,6 +1947,16 @@ README_TYPE_OVERRIDES = {
     "Deepseek_OCR_2_(3B).ipynb": "Fine Tuning",
     "LFM2.5_(1.2B)-Translation.ipynb": "Translation",
     "DiffusionGemma_(26B-A4B)-Sudoku.ipynb": "Sudoku",
+    "Qwen3.5_(4B)-GGUF_Conversational.ipynb": "GGUF Conversational",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.ipynb": "GGUF Conversational (UD-IQ1_S)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.ipynb": "GGUF Conversational (UD-IQ2_XXS)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.ipynb": "GGUF Conversational (UD-Q2_K_XL)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.ipynb": "GGUF Conversational (UD-Q3_K_XL)",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.ipynb": "GGUF Conversational (UD-Q4_K_XL)",
+    "Qwen4_(35B_A3B)-Conversational_NF4.ipynb": "Conversational (NF4)",
+    "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "Conversational (FP8)",
+    "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "Conversational (BF16)",
+    "Qwen4_(35B_A3B)-Conversational_bnb_4bit.ipynb": "Conversational (bnb 4-bit)",
 }
 
 # Per-notebook (Model, Type) overrides that apply ONLY to the AMD Notebooks
@@ -2835,6 +3017,13 @@ def update_old_unsloth(filename):
         base_lora = f"{base}_lora"
         base_16 = f"{base}_finetune_16bit"
         base_4 = f"{base}_finetune_4bit"
+
+    # Full finetuning saves the whole model, so the folder is not named after a LoRA.
+    if any(
+        re.search(r"^[^#\n]*\bfull_finetuning\s*=\s*True", "".join(cell["source"]), re.M)
+        for cell in notebook_content.get("cells", []) if cell.get("cell_type") == "code"
+    ):
+        base_lora = base_gguf
 
     # Directories that the LoRA rename below moves to `base_lora`. Collected
     # over the whole notebook up front because the save_pretrained() call and
@@ -4089,6 +4278,8 @@ def extract_version(model_name):
     name = re.sub(r"\([^)]*\)\s*$", "", name).strip()
     # Strip an "(A100)" or "(A100) " prefix anywhere
     name = re.sub(r"\(A100\)\s*", "", name).strip()
+    for _tier in set(README_COLAB_TIER_LABELS.values()):
+        name = name.replace(f"({_tier})", "").strip()
     # Strip markdown bold markers
     name = name.replace("**", "").strip()
     match = re.search(r"(\d+(\.\d+)?)", name)
@@ -4838,6 +5029,140 @@ def _update_news_only(notebook_path, new_announcement):
     return updated
 
 
+_KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS = {
+    "q3_k_xl": (
+        'On Kaggle\'s two T4s, `offload_layers = "auto"` spreads the 40 layers over the cards (about 9.5 GiB of weights on\n'
+        "each T4) and keeps none in host RAM. Training peaks at about 11 GB reserved on each T4. After the first step\n"
+        "(which compiles the kernels) a step takes about 23 s, and host RAM peaks at about 13 GB of Kaggle's 31 GB. On one\n"
+        "T4 the same run keeps the input embedding and 20 layers in host RAM, takes about 31 s a step and peaks at about\n"
+        "22 GB of host RAM."
+    ),
+    "q4_k_xl": (
+        'On Kaggle\'s two T4s, `offload_layers = "auto"` keeps 8 of the 40 layers in host RAM (7 once the LoRA adapters\n'
+        "are known, about 4 GiB) and spreads the rest over the cards. Training peaks at about 14 GB reserved on the first\n"
+        "T4 (of its 14.6 GB) and 12 GB on the second. After the first step (which compiles the kernels) a step takes about\n"
+        "27 s, and host RAM peaks at about 21 GB of Kaggle's 31 GB."
+    ),
+}
+_KAGGLE_QWEN4_GGUF_EXPERT_LORA = {
+    "q3_k_xl": "about 34 s instead of 23 s for `UD-Q3_K_XL`, with host RAM peaking at about 25 GB",
+    "q4_k_xl": None,  # out of memory on two T4s at this quant
+}
+
+
+def _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, cells):
+    lower = os.path.basename(notebook_path).lower()
+    if not (lower.startswith("kaggle-") and "qwen4" in lower and "gguf" in lower):
+        return False
+    quant = next((q for q in _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS if q in lower), None)
+    if quant is None or _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS[quant] is None:
+        return False
+    expert_speed = _KAGGLE_QWEN4_GGUF_EXPERT_LORA[quant]
+    expert_note = (
+            "layer (about 0.9B parameters), which does not fit one T4. On Kaggle's two T4s they do fit: add them to\n"
+            '`target_modules` and `offload_layers = "auto"` moves more layers to host RAM to make room, so a step takes\n'
+            f"longer ({expert_speed})."
+        if expert_speed is not None
+        else "layer (about 0.9B parameters), which does not fit a T4, nor Kaggle's two T4s at this quant."
+    )
+    rules = [
+        (
+            'press "*Run all*" on a Tesla T4 **High-RAM** Google Colab Pro instance!',
+            'press "*Run all*" on a Kaggle notebook with the **GPU T4 x2** accelerator (both T4s are used)!',
+        ),
+        ("### Training a 35B MoE on a GGUF, on a T4 with High-RAM", "### Training a 35B MoE on a GGUF, on Kaggle's two T4s"),
+        (
+            "This quant needs more host RAM than a free Colab has, so pick a Colab **High-RAM** runtime (T4 High-RAM, 51 GB RAM). Three things make it fit one T4 (15 GB VRAM):",
+            "Pick the **GPU T4 x2** accelerator: two 15 GB T4s and about 31 GB of host RAM. Three things make it fit:",
+        ),
+        (
+            '* `offload_layers = "auto"` keeps as many decoder layers on the GPU as fit and streams the others from host RAM in\n  each step.',
+            '* `offload_layers = "auto"` places as many decoder layers as fit over both T4s and streams the others from host RAM\n  in each step.',
+        ),
+        (
+            'os.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU\n',
+            "",
+        ),
+        (
+            'offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM',
+            'offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM',
+        ),
+        ("layer (about 0.9B parameters), which does not fit a T4.", expert_note),
+    ]
+    kaggle_row = "| Kaggle GPU T4 x2 | 31 GB | " + ", ".join(
+        f"`UD-{q.upper()}`" for q, text in _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS.items() if text is not None
+    ) + " (both T4s) |\n"
+    changed = False
+    for cell in cells:
+        text = "".join(cell["source"]) if isinstance(cell["source"], list) else cell["source"]
+        new = text
+        for old, replacement in rules:
+            new = new.replace(old, replacement)
+        if "| Colab T4 High-RAM | 51 GB |" in new and "| Kaggle GPU T4 x2 |" not in new:
+            new = new.replace("| Colab T4 High-RAM | 51 GB |", kaggle_row + "| Colab T4 High-RAM | 51 GB |")
+        if new.startswith("On a Colab T4 High-RAM runtime, `offload_layers = \"auto\"`"):
+            new = _KAGGLE_QWEN4_GGUF_TWO_T4_RESULTS[quant]
+        if new != text:
+            cell["source"] = new.splitlines(keepends = True)
+            changed = True
+    return changed
+
+
+_KAGGLE_QWEN4_BNB_4BIT_TWO_T4_RESULTS = (
+    'On Kaggle\'s two T4s, `offload_layers = "auto"` spread the model over both cards and kept 8 of the 40 decoder layers\n'
+    "in host RAM once the LoRA adapters were known (11 while loading). 10 training steps took 607 seconds; peak reserved\n"
+    "GPU memory was 11.7 GB on the first T4 and 13.3 GB on the second (of 14.56 GB each), and peak host RAM was 21.1 GB\n"
+    "of 31.3 GB. A T4 trains in float16, so the first one or two steps can log `grad_norm` as NaN: those optimizer steps\n"
+    "are skipped while the loss scale settles, and training continues normally after them."
+)
+
+
+def _apply_kaggle_qwen4_bnb_4bit_two_t4_rules(notebook_path, cells):
+    lower = os.path.basename(notebook_path).lower()
+    if not (lower.startswith("kaggle-") and "qwen4" in lower and "bnb_4bit" in lower):
+        return False
+    rules = [
+        (
+            'press "*Run all*" on a Tesla T4 **High-RAM** Google Colab Pro instance!',
+            'press "*Run all*" on a Kaggle notebook with the **GPU T4 x2** accelerator (both T4s are used)!',
+        ),
+        (
+            "### Training a 35B MoE from a pre-quantized 4-bit checkpoint, on a T4 with High-RAM",
+            "### Training a 35B MoE from a pre-quantized 4-bit checkpoint, on Kaggle's two T4s",
+        ),
+        (
+            "Pick a Colab **High-RAM** runtime (T4 High-RAM, 51 GB RAM). Two things make it fit one T4 (15 GB VRAM):",
+            "Pick the **GPU T4 x2** accelerator: two 15 GB T4s and about 31 GB of host RAM. Two things make it fit:",
+        ),
+        (
+            '* `offload_layers = "auto"` keeps as many decoder layers on the GPU as fit and streams the others from host RAM in\n  each step.',
+            '* `offload_layers = "auto"` places as many decoder layers as fit over both T4s and streams the others from host RAM\n  in each step.',
+        ),
+        ('os.environ["CUDA_VISIBLE_DEVICES"] = "0" # offload_layers streams the layers on one GPU\n', ""),
+        (
+            'offload_layers = "auto"\n# keeps the layers that fit on the GPU and streams the rest from host RAM.\n',
+            'offload_layers = "auto"\n# spreads the layers that fit over both T4s and streams the rest from host RAM.\n',
+        ),
+        (
+            'offload_layers = "auto", # Stream the layers that do not fit the GPU from host RAM',
+            'offload_layers = "auto", # Spread the layers over both T4s, stream the rest from host RAM',
+        ),
+        ("which does not fit a T4.", "which does not fit a T4, nor Kaggle's two T4s."),
+    ]
+    changed = False
+    for cell in cells:
+        text = "".join(cell["source"]) if isinstance(cell["source"], list) else cell["source"]
+        new = text
+        for old, replacement in rules:
+            new = new.replace(old, replacement)
+        if new.startswith("On a Colab T4 High-RAM runtime, `offload_layers = \"auto\"`"):
+            new = _KAGGLE_QWEN4_BNB_4BIT_TWO_T4_RESULTS
+        if new != text:
+            cell["source"] = new.splitlines(keepends = True)
+            changed = True
+    return changed
+
+
 def update_notebook_sections(
     notebook_path,
     general_announcement,
@@ -5205,7 +5530,9 @@ def update_notebook_sections(
                                 installation = installation_liquid_lfm2_content
 
                         # MUSE GLIMMER INSTALLATION
-                        if is_path_contains_any(notebook_path.lower(), ["muse_glimmer"]):
+                        if "muse_glimmer_1.5_" in notebook_path.lower():
+                            installation = muse_glimmer_15_installation(notebook_path.lower())
+                        elif is_path_contains_any(notebook_path.lower(), ["muse_glimmer"]):
                             if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
                                 installation = installation_muse_glimmer_kaggle_content
                             else:
@@ -5245,6 +5572,40 @@ def update_notebook_sections(
                                 installation = installation_qwen3_8_kaggle_content
                             else:
                                 installation = installation_qwen3_8_content
+
+                        # Qwen3.8-Flash-Next is `qwen4_exp` (transformers >= 5.22), not the 5.15.1
+                        # `qwen3_5` block its name also matches above: use the Inkling 2 block.
+                        if is_path_contains_any(notebook_path.lower(), [r"qwen3\.8_flash_next"]):
+                            installation = installation_inkling2_content
+
+                        # Inkling 2 INSTALLATION
+                        if is_path_contains_any(notebook_path.lower(), ["inkling_2"]):
+                            if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
+                                installation = installation_inkling2_kaggle_content
+                            else:
+                                installation = installation_inkling2_content
+
+                        # GGUF training INSTALLATION (any model): `gguf_packed` needs transformers 5.18.0.
+                        if is_path_contains_any(notebook_path.lower(), ["gguf_conversational"]):
+                            if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
+                                installation = installation_gguf_training_kaggle_content
+                            else:
+                                installation = installation_gguf_training_content
+                            if is_path_contains_any(notebook_path.lower(), ["qwen4"]):
+                                if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
+                                    installation = installation_qwen4_gguf_training_kaggle_content
+                                    if is_path_contains_any(notebook_path.lower(), ["q3_k_xl", "q4_k_xl"]):
+                                        installation = installation_qwen4_gguf_training_kaggle_git_content
+                                else:
+                                    installation = installation_qwen4_gguf_training_content
+                        elif is_path_contains_any(notebook_path.lower(), ["qwen4_"]):
+                            installation = installation_qwen4_content
+                            if is_path_contains_any(notebook_path.lower(), ["kaggle"]):
+                                installation = installation_qwen4_kaggle_content
+
+                        # DeepSeek-V4.1-Flash GGUF INSTALLATION.
+                        if is_path_contains_any(notebook_path.lower(), [r"deepseek_v4\.1"]):
+                            installation = installation_deepseek_v41_gguf_content
 
                         # KNOWLEDGE DISTILLATION INSTALLATION. Must come after
                         # the Qwen3 rules above: the notebook is named for its
@@ -5570,6 +5931,10 @@ def update_notebook_sections(
                 updated = True
 
         if is_intel_notebook and _apply_intel_cell_rules(notebook_path, notebook_content["cells"]):
+            updated = True
+        if _apply_kaggle_qwen4_gguf_two_t4_rules(notebook_path, notebook_content["cells"]):
+            updated = True
+        if _apply_kaggle_qwen4_bnb_4bit_two_t4_rules(notebook_path, notebook_content["cells"]):
             updated = True
 
         if updated:
@@ -6252,6 +6617,9 @@ def update_readme(
             continue
         model_prefix = "(A100) " if data.get('requires_a100', False) else ""
         platform = "Kaggle" if "kaggle" in data['link'].lower() else "Colab"
+        colab_tier = README_COLAB_TIER_LABELS.get(os.path.basename(data["path"]))
+        if platform == "Colab" and colab_tier and not model_prefix:
+            model_prefix = f"({colab_tier}) "
         raw_type = data.get("type") or ""
         # Strip the " + vLLM" suffix to get the base task type for grouping.
         # Both "GSM8K Math" and "GSM8K Math + vLLM" should group together
@@ -7221,6 +7589,15 @@ FSDP2_SINGLE_PROCESS = {
     "Qwen3_(4B)-Tool_Calling.py": "its sampled tool-calling loop ends when one process's reply has no tool call, so processes would make different numbers of collective generate calls",
     # Forced onto 2 ranks on a Kaggle 2x T4 both ranks hang in the first GRPO step.
     "Qwen3_(4B)-GRPO-Tool_Use.py": "its sampled tool-calling loop ends when one process's reply has no tool call, so processes would make different numbers of collective generate calls",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-Conversational_NF4.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-Conversational_FP8.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-Conversational_BF16.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
+    "Qwen4_(35B_A3B)-Conversational_bnb_4bit.py": "it pins CUDA_VISIBLE_DEVICES to GPU 0 and streams offloaded layers on that one GPU",
 }
 
 # --mode auto default per script when the environment picks none (unlisted = native FSDP2).
@@ -7236,6 +7613,17 @@ MULTI_GPU_MODE = {
     "Muse_Glimmer_(30B)-Vision.py": ("split", _SPLIT_BIG_4BIT),
     "Muse_Glimmer_(30B)-GRPO.py": ("split", _SPLIT_BIG_4BIT),
     "Muse_Glimmer_(30B)-Multimodal.py": ("split", _SPLIT_BIG_4BIT),
+    "Muse_Glimmer_1.5_(30B)-Conversational.py": ("split", _SPLIT_BIG_4BIT),
+    "Muse_Glimmer_1.5_(30B)-Vision.py": ("split", _SPLIT_BIG_4BIT),
+    "Muse_Glimmer_1.5_(30B)-GRPO.py": ("split", _SPLIT_BIG_4BIT),
+    "Muse_Glimmer_1.5_(30B)-Multimodal.py": ("split", _SPLIT_BIG_4BIT),
+    "Inkling_2_Mini_(26B)-Conversational.py": ("split", _SPLIT_BIG_4BIT),
+    "Inkling_2_Mini_(26B)-GRPO.py": ("split", _SPLIT_BIG_4BIT),
+    "Qwen3.8_Flash_Next_(125B-A6B)-Conversational.py": (
+        "split",
+        "the 4-bit model is about 75 GB, so every FSDP2 process loading a whole copy needs an 80 GB GPU "
+        "each; one process placing it over every GPU needs only the sum",
+    ),
     "Mistral_Nemo_(12B)-Alpaca.py": (
         "ddp",
         "native FSDP2 trains, then runs out of memory gathering the whole 12B model for generate "
@@ -7538,7 +7926,8 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   port, clone or install through Python `subprocess` calls, have every process write,
   remove or move the same files (or write a file and read it back, or write generated audio
   or images to a fixed path), or call `generate` in a loop that stops on each process's own
-  output (so processes would make different numbers of collective `generate` calls) are
+  output (so processes would make different numbers of collective `generate` calls), or pin
+  `CUDA_VISIBLE_DEVICES` to one GPU are
   listed in `FSDP2_SINGLE_PROCESS` in `update_all_notebooks.py`, with
   the reason. Their launchers say so in a comment, run the script in one process with a
   note naming the reason, and refuse `--nproc-per-node` above 1 unless
@@ -7552,7 +7941,13 @@ python "fsdp2_scripts/Qwen3_(4B)-GRPO.py" --dry-run                # print the t
   OpenEnv_gpt_oss_(20B)_Reinforcement_Learning_2048_Game_BF16, Llama3.2_(1B)-RAFT,
   Sesame_CSM_(1B)-TTS, Spark_TTS_(0_5B),
   gpt_oss_(20B)_Reinforcement_Learning_GRPO_Minesweeper_Game_BF16, Openenv_wordle_grpo,
-  Qwen3_(4B)-Tool_Calling and Qwen3_(4B)-GRPO-Tool_Use, with their AMD- / Kaggle- /
+  Qwen3_(4B)-Tool_Calling, Qwen3_(4B)-GRPO-Tool_Use,
+  Qwen4_(35B_A3B)-GGUF_Conversational_IQ1_S, Qwen4_(35B_A3B)-GGUF_Conversational_IQ2_XXS,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q2_K_XL, Qwen4_(35B_A3B)-GGUF_Conversational_Q3_K_XL,
+  Qwen4_(35B_A3B)-GGUF_Conversational_Q4_K_XL, Qwen4_(35B_A3B)-Conversational_NF4,
+  Qwen4_(35B_A3B)-Conversational_FP8, Qwen4_(35B_A3B)-Conversational_BF16 and
+  Qwen4_(35B_A3B)-Conversational_bnb_4bit,
+  with their AMD- / Kaggle- /
   HuggingFace Course- variants. Forced onto 2 processes on a Kaggle 2x T4,
   OmniVoice_(0.6B)-TTS fails saving after training and Qwen3_(4B)-GRPO-Tool_Use hangs in
   its first GRPO step.
