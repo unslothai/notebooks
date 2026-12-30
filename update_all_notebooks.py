@@ -325,6 +325,7 @@ def pin_torchcodec_to_torch(install_text):
         out.append(line)
     return "\n".join(out)
 
+# sentencepiece 0.2.3 needs protobuf >= 7.36.1 and Colab has 6.33.6, so the Mistral v0.3 tokenizer fails to load.
 # Colab ships torchao 0.10.0 preinstalled; peft >= 0.19 raises ImportError
 # from is_torchao_available() unless torchao >= 0.16.0 is present, so any path
 # that calls get_peft_model fails. Bump torchao on Colab.
@@ -333,7 +334,7 @@ import os, re
 if "COLAB_" not in "".join(os.environ.keys()):
     !pip install unsloth  # Do this in local & cloud setups
 else:
-    !pip install sentencepiece protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer
+    !pip install "sentencepiece<0.2.3" protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer
     !pip install --no-deps unsloth_zoo bitsandbytes accelerate peft trl triton unsloth
     __KERNELS_INSTALL__
     !pip install --no-deps --upgrade "torchao>=0.16.0"
@@ -355,7 +356,7 @@ installation_kaggle_content = """%%capture
 import os
 
 !pip install pip3-autoremove
-!pip install unsloth
+!pip install unsloth "sentencepiece<0.2.3"
 !unsloth install-kernels xformers
 !pip install --no-deps --upgrade "torchao>=0.16.0"
 !pip install --upgrade transformers "huggingface_hub>=0.34.0" "datasets==4.3.0"
@@ -803,7 +804,7 @@ import os, re
 if "COLAB_" not in "".join(os.environ.keys()):
     !pip install unsloth  # Do this in local & cloud setups
 else:
-    !pip install sentencepiece protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer
+    !pip install "sentencepiece<0.2.3" protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer
     !pip install --no-deps unsloth_zoo bitsandbytes accelerate peft trl triton unsloth
     __KERNELS_INSTALL__
     !pip install --no-deps --upgrade "torchao>=0.16.0"
@@ -833,7 +834,7 @@ if "COLAB_" not in "".join(os.environ.keys()):
     # the floor; --no-deps keeps that reinstall off numpy.
     !pip install --no-deps --upgrade --force-reinstall "unsloth_zoo>=2026.6.5" "unsloth>=2026.6.5"
 else:
-    !pip install sentencepiece protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer
+    !pip install "sentencepiece<0.2.3" protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer
     !pip install --no-deps bitsandbytes accelerate peft trl triton
     !pip install --no-deps --upgrade "unsloth_zoo>=2026.6.5" "unsloth>=2026.6.5"
     __KERNELS_INSTALL__
@@ -853,7 +854,7 @@ import os, re
 if "COLAB_" not in "".join(os.environ.keys()):
     !pip install unsloth  # Do this in local & cloud setups
 else:
-    !pip install sentencepiece protobuf "datasets==4.3.0" hf_transfer
+    !pip install "sentencepiece<0.2.3" protobuf "datasets==4.3.0" hf_transfer
     !pip install --no-deps unsloth_zoo bitsandbytes accelerate peft trl triton unsloth
     __KERNELS_INSTALL__
     !pip install --no-deps --upgrade "torchao>=0.16.0"
@@ -919,7 +920,7 @@ import os; os.environ["UNSLOTH_MOE_DISABLE_AUTOTUNE"] = "1"
 
 installation_amd_extras_gemma4 = """\
 # Gemma 4 requires transformers >= 5.5.0 / trl >= 0.28.0; 5.16+ needs tokenizers >= 0.23.1, past the pin above
-!uv pip install --system -qqq --upgrade --no-deps "transformers>=5.5.0,<5.16" "huggingface_hub>=1.5.0,<2.0" "datasets==4.3.0" accelerate peft sentencepiece protobuf hf_transfer "trl>=0.28.0" unsloth unsloth_zoo
+!uv pip install --system -qqq --upgrade --no-deps "transformers>=5.5.0,<5.16" "huggingface_hub>=1.5.0,<2.0" "datasets==4.3.0" accelerate peft "sentencepiece<0.2.3" protobuf hf_transfer "trl>=0.28.0" unsloth unsloth_zoo
 """
 
 # Gemma 4 12B needs transformers >= 5.10.1 (newer than the other Gemma 4 sizes).
@@ -1389,7 +1390,7 @@ else:
     !pip install --no-deps unsloth_zoo bitsandbytes accelerate peft trl triton unsloth
     __KERNELS_INSTALL__
     !pip install --no-deps --upgrade "torchao>=0.16.0"
-    !pip install sentencepiece protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer
+    !pip install "sentencepiece<0.2.3" protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer
 __QAT_NATIVE_INSTALL__
 !pip install transformers==4.57.6 && pip install --no-deps trl==0.22.2""".replace(
     "__KERNELS_INSTALL__", KERNELS_INSTALL
