@@ -204,11 +204,14 @@ dataset[100]["conversations"]
 # In[ ]:
 
 
+reasoning_strength = "low"  # minimal, low, medium, high. The template default is high.
+
 def formatting_prompts_func(examples):
     convos = examples["conversations"]
     texts = [
         tokenizer.apply_chat_template(
             convo, tokenize = False, add_generation_prompt = False,
+            reasoning_strength = reasoning_strength,
         ).removeprefix(tokenizer.bos_token)
         for convo in convos
     ]
@@ -244,7 +247,8 @@ dataset[100]["text"]
 # This model reasons in a private `to=self` channel before it answers. The chat template
 # renders `Reasoning strength: <level>.` into the system block, and it defaults to `high`,
 # so if you never set it you are paying for the most expensive setting on every prompt.
-# Pass `reasoning_strength` to `apply_chat_template` to change it.
+# Pass `reasoning_strength` to `apply_chat_template` to change it. We set it once, before the
+# training data is rendered, so training and inference below see the same level.
 # 
 # Measured on the 4-bit checkpoint, one multi-step word problem, greedy decoding:
 # 
@@ -263,8 +267,6 @@ dataset[100]["text"]
 
 # In[ ]:
 
-
-reasoning_strength = "low"  # minimal, low, medium, high. The template default is high.
 
 messages = [{"role": "user", "content": "What is 2 + 2? Reply with just the number."}]
 text = tokenizer.apply_chat_template(
@@ -484,6 +486,7 @@ inputs = tokenizer.apply_chat_template(
     return_tensors = "pt",
     tokenize = True,
     return_dict = True,
+    reasoning_strength = reasoning_strength,
 ).to("cuda")
 
 outputs = model.generate(
@@ -509,6 +512,7 @@ inputs = tokenizer.apply_chat_template(
     return_tensors = "pt",
     tokenize = True,
     return_dict = True,
+    reasoning_strength = reasoning_strength,
 ).to("cuda")
 
 from transformers import TextStreamer
@@ -558,6 +562,7 @@ inputs = tokenizer.apply_chat_template(
     return_tensors = "pt",
     tokenize = True,
     return_dict = True,
+    reasoning_strength = reasoning_strength,
 ).to("cuda")
 
 from transformers import TextStreamer
