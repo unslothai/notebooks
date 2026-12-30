@@ -489,10 +489,10 @@ if __name__ == "__main__":
 # In[ ]:
 
 
-model.save_pretrained("spark_tts_lora")  # Local saving
-tokenizer.save_pretrained("spark_tts_lora")
-# model.push_to_hub("your_name/spark_tts_lora", token = "YOUR_HF_TOKEN") # Online saving
-# tokenizer.push_to_hub("your_name/spark_tts_lora", token = "YOUR_HF_TOKEN") # Online saving
+model.save_pretrained("spark_tts_finetune")  # Local saving
+tokenizer.save_pretrained("spark_tts_finetune")
+# model.push_to_hub("your_name/spark_tts_finetune", token = "YOUR_HF_TOKEN") # Online saving
+# tokenizer.push_to_hub("your_name/spark_tts_finetune", token = "YOUR_HF_TOKEN") # Online saving
 
 
 # ### Saving to float16
@@ -512,11 +512,11 @@ if False: model.push_to_hub_merged("HF_USERNAME/spark_tts_finetune_4bit", tokeni
 
 # Just LoRA adapters
 if False:
-    model.save_pretrained("spark_tts_lora")
-    tokenizer.save_pretrained("spark_tts_lora")
+    model.save_pretrained("spark_tts_finetune")
+    tokenizer.save_pretrained("spark_tts_finetune")
 if False:
-    model.push_to_hub("HF_USERNAME/spark_tts_lora", token = "YOUR_HF_TOKEN")
-    tokenizer.push_to_hub("HF_USERNAME/spark_tts_lora", token = "YOUR_HF_TOKEN")
+    model.push_to_hub("HF_USERNAME/spark_tts_finetune", token = "YOUR_HF_TOKEN")
+    tokenizer.push_to_hub("HF_USERNAME/spark_tts_finetune", token = "YOUR_HF_TOKEN")
 
 
 # And we're done! If you have any questions on Unsloth, we have a [Discord](https://discord.gg/unsloth) channel! If you find any bugs or want to keep updated with the latest LLM stuff, or need help, join projects etc, feel free to join our Discord!

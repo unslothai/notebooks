@@ -257,10 +257,10 @@ classifier(sentence1)
 # In[15]:
 
 
-model.save_pretrained("bert_classification_lora")  # Local saving
-tokenizer.save_pretrained("bert_classification_lora")
-# model.push_to_hub("your_name/bert_classification_lora", token = "YOUR_HF_TOKEN") # Online saving
-# tokenizer.push_to_hub("your_name/bert_classification_lora", token = "YOUR_HF_TOKEN") # Online saving
+model.save_pretrained("bert_classification_finetune")  # Local saving
+tokenizer.save_pretrained("bert_classification_finetune")
+# model.push_to_hub("your_name/bert_classification_finetune", token = "YOUR_HF_TOKEN") # Online saving
+# tokenizer.push_to_hub("your_name/bert_classification_finetune", token = "YOUR_HF_TOKEN") # Online saving
 
 
 # And we're done! If you have any questions on Unsloth, we have a [Discord](https://discord.gg/unsloth) channel! If you find any bugs or want to keep updated with the latest LLM stuff, or need help, join projects etc, feel free to join our Discord!

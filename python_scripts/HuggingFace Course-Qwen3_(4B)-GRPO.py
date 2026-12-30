@@ -459,6 +459,12 @@ def match_format_approximately(completions, **kwargs):
 # In[26]:
 
 
+def same_answer(guess, answer):
+    # 52.0 and 52 or 1,234 and 1234 are the same number, everything else has to match as text
+    guess, answer = guess.strip(), answer.strip()
+    try: return float(re.sub(r",(?=\d{3}(?!\d))", "", guess)) == float(re.sub(r",(?=\d{3}(?!\d))", "", answer))
+    except ValueError: return guess == answer
+
 def check_answer(prompts, completions, answer, **kwargs):
     question = prompts[0][-1]["content"]
     responses = [completion[0]["content"] for completion in completions]
@@ -478,8 +484,8 @@ def check_answer(prompts, completions, answer, **kwargs):
         # Correct answer gets 5 points!
         if guess == true_answer:
             score += 5.0
-        # Match if spaces are seen, but less reward
-        elif guess.strip() == true_answer.strip():
+        # Match if spaces are seen or the number is written in another way, but less reward
+        elif same_answer(guess, true_answer):
             score += 3.5
         else:
             # We also reward it if the answer is close via ratios!
@@ -548,7 +554,7 @@ def check_numbers(prompts, completions, answer, **kwargs):
             continue
         # Convert to numbers
         try:
-            true_answer = float(true_answer.strip())
+            true_answer = float(true_answer.strip().replace(",", ""))
             # Remove commas like in 123,456
             guess       = float(guess.strip().replace(",", ""))
             scores.append(3.5 if guess == true_answer else -1.5)

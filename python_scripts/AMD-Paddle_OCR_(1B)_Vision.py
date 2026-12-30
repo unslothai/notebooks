@@ -373,10 +373,10 @@ _ = model.generate(**inputs, streamer = text_streamer, max_new_tokens = 128,
 # In[19]:
 
 
-model.save_pretrained("paddle_ocr_lora")  # Local saving
-tokenizer.save_pretrained("paddle_ocr_lora")
-# model.push_to_hub("your_name/paddle_ocr_lora", token = "YOUR_HF_TOKEN") # Online saving
-# tokenizer.push_to_hub("your_name/paddle_ocr_lora", token = "YOUR_HF_TOKEN") # Online saving
+model.save_pretrained("paddle_ocr_finetune")  # Local saving
+tokenizer.save_pretrained("paddle_ocr_finetune")
+# model.push_to_hub("your_name/paddle_ocr_finetune", token = "YOUR_HF_TOKEN") # Online saving
+# tokenizer.push_to_hub("your_name/paddle_ocr_finetune", token = "YOUR_HF_TOKEN") # Online saving
 
 
 # Now if you want to load the LoRA adapters we just saved for inference, set `False` to `True`:
@@ -387,7 +387,7 @@ tokenizer.save_pretrained("paddle_ocr_lora")
 if False:
     from unsloth import FastVisionModel
     model, tokenizer = FastVisionModel.from_pretrained(
-        model_name = "paddle_ocr_lora", # YOUR MODEL YOU USED FOR TRAINING
+        model_name = "paddle_ocr_finetune", # YOUR MODEL YOU USED FOR TRAINING
         load_in_4bit = False, # Set to False for 16bit LoRA
     )
     FastVisionModel.for_inference(model) # Enable for inference!

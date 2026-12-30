@@ -137,6 +137,11 @@ else:
     instruction = "Solve the math problem. Reply with a bare number without units or explanation."
     data = load_dataset("agentica-org/DeepScaleR-Preview-Dataset", split = "train")
     data = data.filter(lambda x: bool(number_pattern.fullmatch(str(x["answer"]).strip())))
+    # Some questions are in the dataset twice, with different answers: drop them
+    answers = {}
+    for problem, answer in zip(data["problem"], data["answer"]):
+        answers.setdefault(problem, set()).add(float(str(answer).replace(",", "")))
+    data = data.filter(lambda x: len(answers[x["problem"]]) == 1)
 
 def prepare(row):
     question = row["problem"]
