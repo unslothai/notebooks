@@ -65,7 +65,7 @@ model, tokenizer = FastVisionModel.from_pretrained(
     max_seq_length = 2048, # Choose any for long context!
     load_in_4bit = False,     # 4bit uses much less memory
     load_in_8bit = False,    # A bit more accurate, uses 2x memory
-    full_finetuning = True, # We support full finetuning now!
+    full_finetuning = True, # We support full finetuning now! Set to False to train LoRA adapters instead
     auto_model = AutoModelForCausalLM,
     trust_remote_code = True,
     unsloth_force_compile = True,
@@ -80,7 +80,7 @@ model, tokenizer = FastVisionModel.from_pretrained(
 processor = AutoProcessor.from_pretrained(model_path, trust_remote_code = True)
 
 
-# We now add LoRA adapters for parameter efficient finetuning - this allows us to only efficiently train 1% of all parameters.
+# We train the whole model, since `full_finetuning = True` above. The next cell only does something if you set it to `False`: then it adds LoRA adapters, and about 6% of the parameters are trained.
 # 
 # **[NEW]** We also support finetuning ONLY the vision part of the model, or ONLY the language part. Or you can select both! You can also select to finetune the attention or the MLP layers!
 
@@ -235,7 +235,7 @@ _ = model.generate(**inputs, streamer = text_streamer, max_new_tokens = 128,
 
 # <a name="Train"></a>
 # ### Train the model
-# Now let's train our model. We do 60 steps to speed things up, but you can set `num_train_epochs=1` for a full run, and turn off `max_steps=None`. We also support `DPOTrainer` and `GRPOTrainer` for reinforcement learning!
+# Now let's train our model. We do 60 steps to speed things up, but you can set `num_train_epochs=1` for a full run, and turn off `max_steps=None`. We also support `DPOTrainer` and `GRPOTrainer` for reinforcement learning!!
 # 
 # We use our new `UnslothVisionDataCollator` which will help in our vision finetuning setup.
 
@@ -366,20 +366,20 @@ _ = model.generate(**inputs, streamer = text_streamer, max_new_tokens = 128,
 
 # <a name="Save"></a>
 # ### Saving, loading finetuned models
-# To save the final model as LoRA adapters, either use Hugging Face's `push_to_hub` for an online save or `save_pretrained` for a local save.
+# To save the final model, either use Hugging Face's `push_to_hub` for an online save or `save_pretrained` for a local save.
 # 
-# **[NOTE]** This ONLY saves the LoRA adapters, and not the full model. To save to 16bit or GGUF, scroll down!
+# **[NOTE]** This saves the full model, as we trained all of it. With `full_finetuning = False` it ONLY saves the LoRA adapters.
 
 # In[19]:
 
 
-model.save_pretrained("paddle_ocr_lora")  # Local saving
-tokenizer.save_pretrained("paddle_ocr_lora")
-# model.push_to_hub("your_name/paddle_ocr_lora", token = "YOUR_HF_TOKEN") # Online saving
-# tokenizer.push_to_hub("your_name/paddle_ocr_lora", token = "YOUR_HF_TOKEN") # Online saving
+model.save_pretrained("paddle_ocr_finetune")  # Local saving
+tokenizer.save_pretrained("paddle_ocr_finetune")
+# model.push_to_hub("your_name/paddle_ocr_finetune", token = "YOUR_HF_TOKEN") # Online saving
+# tokenizer.push_to_hub("your_name/paddle_ocr_finetune", token = "YOUR_HF_TOKEN") # Online saving
 
 
-# Now if you want to load the LoRA adapters we just saved for inference, set `False` to `True`:
+# Now if you want to load the model we just saved for inference, set `False` to `True`:
 
 # In[20]:
 
@@ -387,8 +387,11 @@ tokenizer.save_pretrained("paddle_ocr_lora")
 if False:
     from unsloth import FastVisionModel
     model, tokenizer = FastVisionModel.from_pretrained(
-        model_name = "paddle_ocr_lora", # YOUR MODEL YOU USED FOR TRAINING
-        load_in_4bit = False, # Set to False for 16bit LoRA
+        model_name = "paddle_ocr_finetune", # YOUR MODEL YOU USED FOR TRAINING
+        load_in_4bit = False,
+        auto_model = AutoModelForCausalLM,
+        trust_remote_code = True,
+        attn_implementation = "sdpa",
     )
     FastVisionModel.for_inference(model) # Enable for inference!
 

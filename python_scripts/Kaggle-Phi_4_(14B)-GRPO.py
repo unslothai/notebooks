@@ -128,12 +128,18 @@ def get_gsm8k_questions(split = "train") -> Dataset:
 dataset = get_gsm8k_questions()
 
 # Reward functions
+def same_answer(guess, answer):
+    # 52.0 and 52 or 1,234 and 1234 are the same number, everything else has to match as text
+    guess, answer = guess.strip(), answer.strip()
+    try: return float(re.sub(r",(?=\d{3}(?!\d))", "", guess)) == float(re.sub(r",(?=\d{3}(?!\d))", "", answer))
+    except ValueError: return guess == answer
+
 def correctness_reward_func(prompts, completions, answer, **kwargs) -> list[float]:
     responses = [completion[0]['content'] for completion in completions]
     q = prompts[0][-1]['content']
     extracted_responses = [extract_xml_answer(r) for r in responses]
     print('-'*20, f"Question:\n{q}", f"\nAnswer:\n{answer[0]}", f"\nResponse:\n{responses[0]}", f"\nExtracted:\n{extracted_responses[0]}")
-    return [2.0 if r == a else 0.0 for r, a in zip(extracted_responses, answer)]
+    return [2.0 if same_answer(r, a) else 0.0 for r, a in zip(extracted_responses, answer)]
 
 def int_reward_func(completions, **kwargs) -> list[float]:
     responses = [completion[0]['content'] for completion in completions]

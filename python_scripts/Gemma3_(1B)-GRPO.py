@@ -266,6 +266,12 @@ def match_format_approximately(completions, **kwargs):
 # In[15]:
 
 
+def same_answer(guess, answer):
+    # 52.0 and 52 or 1,234 and 1234 are the same number, everything else has to match as text
+    guess, answer = guess.strip(), answer.strip()
+    try: return float(re.sub(r",(?=\d{3}(?!\d))", "", guess)) == float(re.sub(r",(?=\d{3}(?!\d))", "", answer))
+    except ValueError: return guess == answer
+
 def check_answer(prompts, completions, answer, **kwargs):
     question = prompts[0][-1]["content"]
     responses = [completion[0]["content"] for completion in completions]
@@ -285,8 +291,8 @@ def check_answer(prompts, completions, answer, **kwargs):
         # Correct answer gets 3 points!
         if guess == true_answer:
             score += 3.0
-        # Match if spaces are seen
-        elif guess.strip() == true_answer.strip():
+        # Match if spaces are seen or the number is written in another way
+        elif same_answer(guess, true_answer):
             score += 1.5
         else:
             # We also reward it if the answer is close via ratios!
@@ -308,7 +314,7 @@ def check_answer(prompts, completions, answer, **kwargs):
 
 
 match_numbers = re.compile(
-    rf"{solution_start}.*?([\d\.]{{1,}})",
+    rf"{solution_start}.*?([\d\.][\d\.\,]*)",
     flags = re.MULTILINE | re.DOTALL
 )
 match_numbers.findall("<SOLUTION>  0.34  </SOLUTION>")
@@ -335,8 +341,8 @@ def check_numbers(prompts, completions, answer, **kwargs):
             continue
         # Convert to numbers
         try:
-            true_answer = float(true_answer.strip())
-            guess       = float(guess.strip())
+            true_answer = float(true_answer.strip().replace(",", ""))
+            guess       = float(guess.strip().replace(",", ""))
             scores.append(1.5 if guess == true_answer else 0.0)
         except:
             scores.append(0)
@@ -425,7 +431,7 @@ text = tokenizer.apply_chat_template(
 )
 from transformers import TextStreamer
 _ = model.generate(
-    **tokenizer(text, return_tensors = "pt").to("cuda"),
+    **tokenizer(text, add_special_tokens = False, return_tensors = "pt").to("cuda"),
     max_new_tokens = 64, # Increase for longer outputs!
     # Recommended Gemma-3 settings!
     temperature = 1.0, top_p = 0.95, top_k = 64,

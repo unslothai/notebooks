@@ -241,7 +241,6 @@ _ = model.generate(**inputs, streamer = text_streamer, max_new_tokens = 128,
 
 from trl import SFTTrainer, SFTConfig
 import torch
-import torch.nn as nn
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Union
 
@@ -399,33 +398,6 @@ class ErnieVisionDataCollator:
 
         return final_batch
 
-class ErnieSFTTrainer(SFTTrainer):
-    def compute_loss(self, model, inputs, return_outputs = False, num_items_in_batch = None):
-        outputs = model(**inputs)
-
-        logits = outputs.logits
-        labels = inputs.get("labels")
-
-        loss = None
-        if labels is not None:
-
-            shift_logits = logits[..., :-1, :].contiguous()
-            shift_labels = labels[..., 1:].contiguous()
-
-            loss_fct = nn.CrossEntropyLoss()
-            shift_logits = shift_logits.view(-1, self.model.config.vocab_size)
-            shift_labels = shift_labels.view(-1)
-
-            loss = loss_fct(shift_logits, shift_labels)
-
-            if hasattr(outputs, "router_loss") and outputs.router_loss is not None:
-                aux_loss = outputs.router_loss.to(loss.device)
-                loss += aux_loss
-
-        if return_outputs:
-            return (loss, outputs)
-        return loss
-
 
 # <a name="Train"></a>
 # ### Train the model
@@ -442,12 +414,12 @@ FastVisionModel.for_training(model) # Enable for training!
 
 custom_collator = ErnieVisionDataCollator(
     processor = processor,
-    tokenizer = tokenizer,
+    tokenizer = processor.tokenizer,
     max_seq_length = 2048,
     train_on_responses_only = True,
 )
 
-trainer = ErnieSFTTrainer(
+trainer = SFTTrainer(
     model = model,
     tokenizer = processor.tokenizer,
     data_collator = custom_collator,

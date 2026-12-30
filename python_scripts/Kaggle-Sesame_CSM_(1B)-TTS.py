@@ -124,14 +124,13 @@ def preprocess_example(example):
             output_labels = True,
             text_kwargs = {
                 "padding": "max_length", # pad to the max_length
-                "max_length": 256, # this should be the max length of audio
+                "max_length": 256, # Pad shorter token sequences to this width.
                 "pad_to_multiple_of": 8,
                 "padding_side": "right",
             },
             audio_kwargs = {
                 "sampling_rate": 24_000,
-                "max_length": 240001, # max input_values length of the whole dataset
-                "padding": "max_length",
+                "padding": False, # Pad audio when forming the batch.
             },
             common_kwargs = {"return_tensors": "pt"},
         )
@@ -162,7 +161,7 @@ processed_ds = raw_ds.map(
     preprocess_example,
     remove_columns = raw_ds.column_names,
     desc = "Preprocessing dataset",
-)
+).with_format("torch")
 
 
 # <a name="Train"></a>
@@ -175,9 +174,23 @@ processed_ds = raw_ds.map(
 from transformers import TrainingArguments, Trainer
 from unsloth import is_bfloat16_supported
 
+from torch.nn.utils.rnn import pad_sequence
+
+def collate_speech(rows):
+    # Each row has one mono clip. Keep its true cutoff for the codec.
+    audio = pad_sequence([row["input_values"].squeeze(0) for row in rows], batch_first = True)
+    batch = {
+        "input_values": audio.unsqueeze(1),
+        "input_values_cutoffs": torch.stack([row["input_values_cutoffs"] for row in rows]),
+    }
+    for key, pad in (("input_ids", processor.tokenizer.pad_token_id), ("attention_mask", 0), ("labels", -100)):
+        batch[key] = pad_sequence([row[key] for row in rows], batch_first = True, padding_value = pad)
+    return batch
+
 trainer = Trainer(
     model = model,
     train_dataset = processed_ds,
+    data_collator = collate_speech,
     args = TrainingArguments(
         per_device_train_batch_size = 2,
         gradient_accumulation_steps = 4,

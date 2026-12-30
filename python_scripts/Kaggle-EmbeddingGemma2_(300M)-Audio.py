@@ -83,12 +83,12 @@ def recall_at_k(similarity, positives, ks = (1, 5, 10)):
 
 # <a name="Data"></a>
 # ### Data Prep
-# Train on Clotho development (~300 clips), test on Clotho evaluation (209 clips).
+# Train on Clotho development (~300 clips), test on Clotho validation (209 clips).
 
 # In[ ]:
 
 
-import random, soundfile as sf, numpy as np
+import random, soundfile as sf, numpy as np, pandas as pd
 import pyarrow.parquet as pq
 from huggingface_hub import hf_hub_download, HfApi
 from datasets import Dataset
@@ -100,8 +100,10 @@ def save_clip(row): # write the wav once; sentence-transformers decodes + resamp
     open(path, "wb").write(row["audio"]["bytes"])
     return path
 
-def split_captions(text):
-    return [c.strip() + "." for c in text.split(". ") if c.strip()]
+def clotho_captions(split): # the five captions of every clip as published: the text column joins them with spaces, often without a period
+    table = pd.read_csv(f"https://zenodo.org/records/4783391/files/clotho_captions_{split}.csv")
+    return {" ".join(row): row for row in table.filter(like = "caption_").values.tolist()}
+train_captions, test_captions = clotho_captions("development"), clotho_captions("validation")
 
 train_files = sorted(f.rfilename for f in HfApi().dataset_info("CLAPv2/Clotho").siblings if f.rfilename.startswith("data/train/"))[:10]
 random.seed(3407)
@@ -109,7 +111,7 @@ pairs = []
 for f in train_files:
     for r in pq.read_table(hf_hub_download("CLAPv2/Clotho", f, repo_type = "dataset")).to_pylist():
         clip = save_clip(r)
-        for c in split_captions(r["text"]):
+        for c in train_captions[r["text"]]:
             pairs.append({"anchor": c, "positive": clip})
 random.shuffle(pairs)
 train_dataset = Dataset.from_list(pairs)
@@ -118,7 +120,7 @@ test_rows = pq.read_table(hf_hub_download("mteb/Clotho", "data/test-00000-of-000
 test_items = [save_clip(r) for r in test_rows]
 test_texts, text_to_item = [], []
 for i, r in enumerate(test_rows):
-    for c in split_captions(r["text"]):
+    for c in test_captions[r["text"]]:
         test_texts.append(c); text_to_item.append(i)
 print(f"train pairs: {len(train_dataset)}, test: {len(test_items)} clips / {len(test_texts)} captions")
 print(pairs[0]["anchor"]); display(Audio(filename = pairs[0]["positive"]))
@@ -179,6 +181,7 @@ trainer = SentenceTransformerTrainer(
     loss = losses.MultipleNegativesRankingLoss(model),
     args = SentenceTransformerTrainingArguments(
         per_device_train_batch_size = 8,
+        batch_sampler = "no_duplicates", # two captions of one clip must not compete
         gradient_accumulation_steps = 1,
         max_steps = 60,
         learning_rate = 1e-4,

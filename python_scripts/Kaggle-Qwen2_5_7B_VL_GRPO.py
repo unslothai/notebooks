@@ -111,14 +111,14 @@ dataset = load_dataset("AI4Math/MathVista", split = "testmini")
 # In[ ]:
 
 
-def is_numeric_answer(example):
+def is_numeric_answer(answer):
     try:
-        float(example["answer"])
+        float(answer)
         return True
     except:
         return False
 
-dataset = dataset.filter(is_numeric_answer)
+dataset = dataset.filter(is_numeric_answer, input_columns = ["answer"])
 
 
 # We also resize the images to be 512 by 512 pixels to make the images manageable in context length. We also convert them to RGB so they are compatible for training!
@@ -126,22 +126,9 @@ dataset = dataset.filter(is_numeric_answer)
 # In[ ]:
 
 
-# Resize to (512, 512)
-def resize_images(example):
-    image = example["decoded_image"]
-    image = image.resize((512, 512))
-    example["decoded_image"] = image
-    return example
-dataset = dataset.map(resize_images)
-
-# Then convert to RGB
-def convert_to_rgb(example):
-    image = example["decoded_image"]
-    if image.mode != "RGB":
-        image = image.convert("RGB")
-    example["decoded_image"] = image
-    return example
-dataset = dataset.map(convert_to_rgb)
+# Resize only the images fetched for training or preview.
+def prepare_images(batch):
+    return {"image": [image.resize((512, 512)).convert("RGB") for image in batch["image"]]}
 
 
 # We then create the conversational template that is needed to collate the dataset for RL:
@@ -155,11 +142,11 @@ REASONING_END = "</REASONING>"
 SOLUTION_START = "<SOLUTION>"
 SOLUTION_END = "</SOLUTION>"
 
-def make_conversation(example):
+def make_conversation(question):
     # Define placeholder constants if they are not defined globally
     # The user's text prompt
     text_content = (
-        f"{example['question']}. Also first provide your reasoning or working out"\
+        f"{question}. Also first provide your reasoning or working out"\
         f" on how you would go about solving the question between {REASONING_START} and {REASONING_END}"
         f" and then your final answer between {SOLUTION_START} and (put a single float here) {SOLUTION_END}"
     )
@@ -174,19 +161,11 @@ def make_conversation(example):
             ],
         },
     ]
-    # The actual image data is kept separate for the processor
-    return {"prompt": prompt, "image": example["decoded_image"], "answer": example["answer"]}
+    return {"prompt": prompt}
 
-train_dataset = dataset.map(make_conversation)
-
-# We're reformatting dataset like this because decoded_images are the actual images
-# The "image": example["decoded_image"] does not properly format the dataset correctly
-
-# 1. Remove the original 'image' column
-train_dataset = train_dataset.remove_columns("image")
-
-# 2. Rename 'decoded_image' to 'image'
-train_dataset = train_dataset.rename_column("decoded_image", "image")
+# Keep the Image feature and discard the file name column.
+train_dataset = dataset.remove_columns("image").rename_column("decoded_image", "image")
+train_dataset = train_dataset.map(make_conversation, input_columns = ["question"])
 
 
 # Now let's apply the chat template across the entire dataset:
@@ -199,14 +178,19 @@ from unsloth_zoo.utils import Version
 # Only apply chat template for TRL < 0.24.0, otherwise TRL handles it
 if Version("trl") < Version("0.24.0"):
     train_dataset = train_dataset.map(
-        lambda example: {
+        lambda prompt: {
             "prompt": tokenizer.apply_chat_template(
-                example["prompt"],
+                prompt,
                 tokenize = False,
                 add_generation_prompt = True, # Must add assistant
             )
-        }
+        },
+        input_columns = ["prompt"],
     )
+
+train_dataset = train_dataset.with_transform(
+    prepare_images, columns = ["image"], output_all_columns = True,
+)
 
 
 # ## Reward functions
@@ -248,6 +232,12 @@ def formatting_reward_func(completions,**kwargs):
     return scores
 
 
+def same_answer(guess, answer):
+    # 52.0 and 52 or 1,234 and 1234 are the same number, everything else has to match as text
+    guess, answer = guess.strip(), answer.strip()
+    try: return float(re.sub(r",(?=\d{3}(?!\d))", "", guess)) == float(re.sub(r",(?=\d{3}(?!\d))", "", answer))
+    except ValueError: return guess == answer
+
 def correctness_reward_func(prompts, completions, answer, **kwargs) -> list[float]:
     answer_pattern = f'{SOLUTION_START}(.*?){SOLUTION_END}'
 
@@ -255,7 +245,7 @@ def correctness_reward_func(prompts, completions, answer, **kwargs) -> list[floa
     q = prompts[0]
     print('-'*20, f"Question:\n{q}", f"\nAnswer:\n{answer[0]}", f"\nResponse:{completions[0]}")
     return [
-        2.0 if len(r)==1 and a == r[0].replace('\n','') else 0.0
+        2.0 if len(r)==1 and same_answer(r[0], a) else 0.0
         for r, a in zip(responses, answer)
     ]
 

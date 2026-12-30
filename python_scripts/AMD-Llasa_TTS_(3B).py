@@ -414,10 +414,19 @@ torch.cuda.empty_cache()
 # In[ ]:
 
 
-from transformers import TrainingArguments, Trainer
+from transformers import TrainingArguments, Trainer, default_data_collator
+
+def trim_padding(rows):
+    # Rows are stored with 2,048 tokens, most of them padding. Lengths go in steps of 128, so few need compiling.
+    batch = default_data_collator(rows)
+    used = int(batch["attention_mask"].any(dim = 0).nonzero().max()) + 1
+    length = -(-used // 128) * 128
+    return {name: tensor[:, :length] for name, tensor in batch.items()}
+
 trainer = Trainer(
     model = model,
     train_dataset = train_dataset,
+    data_collator = trim_padding,
     args = TrainingArguments(
         per_device_train_batch_size = 2,
         gradient_accumulation_steps = 4,
