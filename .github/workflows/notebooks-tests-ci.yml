@@ -331,6 +331,10 @@ jobs:
         run: |
           python -m pytest tests/test_dpo_completion_single_eos.py -q --tb=short
 
+      - name: tests/test_grpo_prompt_length_counts_template.py
+        run: |
+          python -m pytest tests/test_grpo_prompt_length_counts_template.py -q --tb=short
+
       - name: tests/test_llasa_xcodec2_codec.py
         run: |
           python -m pytest tests/test_llasa_xcodec2_codec.py -q --tb=short
