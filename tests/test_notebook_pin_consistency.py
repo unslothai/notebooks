@@ -24,6 +24,7 @@ caught by test_notebook_template_regeneration on demand.
 """
 from __future__ import annotations
 
+import re
 import sys
 from pathlib import Path
 
@@ -124,3 +125,21 @@ def test_notebook_pip_pins_match_generator_canonical_or_override(path: Path) -> 
             f"Either update update_all_notebooks.py to mention the new "
             f"version, or regenerate the notebook from the template."
         )
+
+
+_BARE_SENTENCEPIECE = re.compile(r"\bsentencepiece\b(?!<0\.2\.3\b)")
+
+
+@pytest.mark.parametrize("path", _ALL_NOTEBOOKS, ids=lambda p: f"{p.parent.name}/{p.name}")
+def test_install_lines_cap_sentencepiece(path: Path) -> None:
+    """sentencepiece 0.2.3 needs protobuf >= 7.36.1, which Colab does not have."""
+    bad = [
+        (cell_idx, line.strip())
+        for cell_idx, src in ni.iter_code_cells(path)
+        for line in ni.strip_comments(src).splitlines()
+        if "pip install" in line and _BARE_SENTENCEPIECE.search(line)
+    ]
+    assert not bad, (
+        f"{path.relative_to(REPO_ROOT)} installs sentencepiece without "
+        f'"sentencepiece<0.2.3": {bad}'
+    )
