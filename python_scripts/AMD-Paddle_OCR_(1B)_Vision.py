@@ -181,12 +181,12 @@ def convert_to_conversation(sample):
     return { "images": [sample["image"]],"messages" : conversation }
 
 
-# Let's convert the dataset into the "correct" format for finetuning:
+# We don't convert the whole dataset up front, since a list of converted examples would keep every decoded image in memory. Instead, `UnslothVisionDataCollator` calls `convert_to_conversation` on each batch during training (see `formatting_func` below). Let's convert one example to check the format:
 
 # In[11]:
 
 
-converted_dataset = [convert_to_conversation(sample) for sample in dataset]
+converted_example = convert_to_conversation(dataset[0])
 
 
 # We look at how the conversations are structured for the first example:
@@ -194,7 +194,7 @@ converted_dataset = [convert_to_conversation(sample) for sample in dataset]
 # In[12]:
 
 
-converted_dataset[0]
+converted_example
 
 
 # Let's first see before we do any finetuning what the model outputs for the first example!
@@ -250,6 +250,7 @@ FastVisionModel.for_training(model) # Enable for training!
 custom_collator = UnslothVisionDataCollator(
     model = model,
     processor = processor,
+    formatting_func = convert_to_conversation,
     ignore_index = -100,
     max_seq_length = 2048,
     train_on_responses_only = True,
@@ -262,7 +263,7 @@ trainer = SFTTrainer(
     model = model,
     tokenizer = processor.tokenizer,
     data_collator = custom_collator,
-    train_dataset = converted_dataset,
+    train_dataset = dataset,
     args = SFTConfig(
         per_device_train_batch_size = 4,
         gradient_accumulation_steps = 2, # Use GA to mimic batch size!

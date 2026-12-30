@@ -215,11 +215,15 @@ import random
 test_row = dataset[len(dataset) - 1]
 train_rows = [dataset[i] for i in range(len(dataset) - 1)]
 
-converted_dataset = [video_example(r) for r in train_rows]
-converted_dataset += [image_example(r) for r in train_rows[:len(train_rows) // 2]]
-random.Random(3407).shuffle(converted_dataset)
+train_dataset = [{**r, "use_frame": False} for r in train_rows]
+train_dataset += [{**r, "use_frame": True} for r in train_rows[:len(train_rows) // 2]]
+random.Random(3407).shuffle(train_dataset)
 
-print(len(converted_dataset), "examples")
+# The collator calls this on each batch during training, so no decoded frame stays in memory.
+def convert_to_conversation(row):
+    return image_example(row) if row["use_frame"] else video_example(row)
+
+print(len(train_dataset), "examples")
 print(caption_of(test_row))
 
 
@@ -236,7 +240,7 @@ print(caption_of(test_row))
 
 
 video_text = processor.apply_chat_template(
-    converted_dataset[0]["messages"], tokenize = False, reasoning_effort = reasoning_effort, add_generation_prompt = False,
+    convert_to_conversation(train_dataset[0])["messages"], tokenize = False, reasoning_effort = reasoning_effort, add_generation_prompt = False,
 )
 print(video_text)
 
@@ -300,6 +304,7 @@ response_part    = "<|start|>assistant to=user<|message|>"
 
 collator = MuseGlimmerVisionDataCollator(
     model, processor,
+    formatting_func = convert_to_conversation,
     max_seq_length = max_seq_length,
     chat_template_kwargs = {"reasoning_effort": reasoning_effort},
     train_on_responses_only = True,
@@ -309,7 +314,7 @@ collator = MuseGlimmerVisionDataCollator(
 
 trainer = SFTTrainer(
     model = model,
-    train_dataset = converted_dataset,
+    train_dataset = train_dataset,
     processing_class = processor.tokenizer,
     data_collator = collator,
     args = SFTConfig(
@@ -346,8 +351,8 @@ trainer = SFTTrainer(
 
 import re
 
-video_batch = collator([video_example(train_rows[0])])
-image_batch = collator([image_example(train_rows[0])])
+video_batch = collator([{**train_rows[0], "use_frame": False}])
+image_batch = collator([{**train_rows[0], "use_frame": True}])
 
 for name, batch in (("video", video_batch), ("image", image_batch)):
     ids = batch["input_ids"][0].tolist()

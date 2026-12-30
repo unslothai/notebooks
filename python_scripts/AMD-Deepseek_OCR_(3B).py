@@ -206,12 +206,12 @@ dataset = load_dataset("hezarai/parsynth-ocr-200k", split = "train[:1000]")
 dataset = dataset.rename_column("image_path", "image")
 
 
-# Let's convert the dataset into the "correct" format for finetuning:
+# We don't convert the whole dataset up front, since a list of converted examples would keep every decoded image in memory. Instead, `DeepSeekOCRDataCollator` calls `convert_to_conversation` on each batch during training (see `formatting_func` below). Let's convert one example to check the format:
 
 # In[ ]:
 
 
-converted_dataset = [convert_to_conversation(sample) for sample in dataset]
+converted_example = convert_to_conversation(dataset[0])
 
 
 # We look at how the conversations are structured for the first example:
@@ -219,7 +219,7 @@ converted_dataset = [convert_to_conversation(sample) for sample in dataset]
 # In[ ]:
 
 
-converted_dataset[0]
+converted_example
 
 
 # In[ ]:
@@ -252,6 +252,7 @@ class DeepSeekOCRDataCollator:
         base_size: Size for global view (default: 1024)
         crop_mode: Whether to use dynamic cropping for large images
         train_on_responses_only: If True, only train on assistant responses (mask user prompts)
+        formatting_func: Converts each dataset row to {"messages": ...} when its batch is built
     """
     tokenizer: Any
     model: Any
@@ -260,6 +261,7 @@ class DeepSeekOCRDataCollator:
     crop_mode: bool = True
     image_token_id: int = 128815
     train_on_responses_only: bool = True
+    formatting_func: Any = None
 
     def __init__(
         self,
@@ -269,6 +271,7 @@ class DeepSeekOCRDataCollator:
         base_size: int = 1024,
         crop_mode: bool = True,
         train_on_responses_only: bool = True,
+        formatting_func: Any = None,
     ):
         self.tokenizer = tokenizer
         self.model = model
@@ -278,6 +281,7 @@ class DeepSeekOCRDataCollator:
         self.image_token_id = 128815
         self.dtype = model.dtype  # Get dtype from model
         self.train_on_responses_only = train_on_responses_only
+        self.formatting_func = formatting_func
 
         self.image_transform = BasicImageTransform(
             mean = (0.5, 0.5, 0.5),
@@ -498,6 +502,8 @@ class DeepSeekOCRDataCollator:
 
     def __call__(self, features: List[Dict[str, Any]]) -> Dict[str, torch.Tensor]:
         """Collate batch of samples"""
+        if self.formatting_func is not None:
+            features = [self.formatting_func(feature) for feature in features]
         batch_data = []
 
         # Process each sample
@@ -576,12 +582,13 @@ data_collator = DeepSeekOCRDataCollator(
     base_size = 1024,
     crop_mode = True,
     train_on_responses_only = True,
+    formatting_func = convert_to_conversation,
 )
 trainer = Trainer(
     model = model,
     tokenizer = tokenizer,
     data_collator = data_collator, # Must use!
-    train_dataset = converted_dataset,
+    train_dataset = dataset,
     args = TrainingArguments(
         per_device_train_batch_size = 2,
         gradient_accumulation_steps = 4,
