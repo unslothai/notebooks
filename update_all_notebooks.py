@@ -325,8 +325,7 @@ def pin_torchcodec_to_torch(install_text):
         out.append(line)
     return "\n".join(out)
 
-# sentencepiece 0.2.3 needs protobuf >= 7.36.1. Colab has 0.2.3 with protobuf 6.33.6, which pip leaves alone, and
-# transformers 4.57.6 then cannot load the Mistral v0.3 tokenizer. 0.2.2 works with both; Kaggle's image follows Colab's.
+# sentencepiece 0.2.3 needs protobuf >= 7.36.1 and Colab has 6.33.6, so the Mistral v0.3 tokenizer fails to load.
 # Colab ships torchao 0.10.0 preinstalled; peft >= 0.19 raises ImportError
 # from is_torchao_available() unless torchao >= 0.16.0 is present, so any path
 # that calls get_peft_model fails. Bump torchao on Colab.
