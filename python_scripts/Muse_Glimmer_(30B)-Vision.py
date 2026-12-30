@@ -260,9 +260,12 @@ converted_example["messages"][0]["content"][1]
 # In[ ]:
 
 
+reasoning_strength = "low"  # minimal, low, medium, high. The template default is high.
+
 example_text = processor.apply_chat_template(
     converted_example["messages"],
     tokenize = False,
+    reasoning_strength = reasoning_strength,
     add_generation_prompt = False,
 )
 print(example_text)
@@ -283,7 +286,9 @@ print(example_text)
 from transformers import TextStreamer
 
 def muse_glimmer_prompt(messages, answer_directly = True):
-    text = processor.apply_chat_template(messages, add_generation_prompt = True, tokenize = False)
+    text = processor.apply_chat_template(
+        messages, add_generation_prompt = True, tokenize = False, reasoning_strength = reasoning_strength,
+    )
     return text + " to=user<|message|>" if answer_directly else text
 
 sample = dataset[2]
@@ -327,7 +332,8 @@ _ = model.generate(**inputs, streamer = text_streamer, max_new_tokens = 256,
 # This model reasons in a private `to=self` channel before it answers. The chat template
 # renders `Reasoning strength: <level>.` into the system block, and it defaults to `high`,
 # so if you never set it you are paying for the most expensive setting on every prompt.
-# Pass `reasoning_strength` to `apply_chat_template` to change it.
+# Pass `reasoning_strength` to `apply_chat_template` to change it. We set it once, before the
+# training data is rendered, so training and inference below see the same level.
 # 
 # Measured on the 4-bit checkpoint, one multi-step word problem, greedy decoding:
 # 
@@ -346,8 +352,6 @@ _ = model.generate(**inputs, streamer = text_streamer, max_new_tokens = 256,
 
 # In[ ]:
 
-
-reasoning_strength = "low"  # minimal, low, medium, high. The template default is high.
 
 messages = [{"role": "user", "content": "What is 2 + 2? Reply with just the number."}]
 text = processor.tokenizer.apply_chat_template(
@@ -373,6 +377,7 @@ collator = UnslothVisionDataCollator(
     model, processor,
     formatting_func = convert_to_conversation,
     max_seq_length = max_seq_length,
+    chat_template_kwargs = {"reasoning_strength": reasoning_strength},
     train_on_responses_only = True,
     instruction_part = instruction_part,
     response_part    = response_part,
