@@ -148,6 +148,10 @@ dataset[100]["conversations"]
 
 # Inkling ships its own chat template, so we apply the tokenizer's template directly. Turns look like
 # `<|message_user|><|content_text|> ... <|end_message|>` and the assistant turn opens with `<|message_model|>`.
+# 
+# The answers in this dataset have no reasoning, so we set `reasoning_effort = "none"`. Without it, the system message of
+# every row asks for a thinking effort of `0.9`, which the answers do not show. Leave it out if your data has a
+# `reasoning_content` for each answer.
 
 # In[ ]:
 
@@ -157,6 +161,7 @@ def formatting_prompts_func(examples):
     texts = [
         tokenizer.apply_chat_template(
             convo, tokenize = False, add_generation_prompt = False,
+            reasoning_effort = "none", # These answers have no reasoning
         )
         for convo in convos
     ]
@@ -177,7 +182,7 @@ dataset[100]["text"]
 # 
 # The template writes a thinking effort into the system block, `0.9` by default. Pass `reasoning_effort` to
 # `apply_chat_template`: `"none"`, `"minimal"`, `"low"`, `"medium"`, `"high"`, `"xhigh"`, `"max"`, or 0 to 0.99.
-# Reasoning tokens count against `max_new_tokens`.
+# Reasoning tokens count against `max_new_tokens`. We trained with `"none"` above, so the inference cells below use it as well.
 
 # In[ ]:
 
@@ -317,13 +322,13 @@ inputs = tokenizer.apply_chat_template(
     return_tensors = "pt",
     tokenize = True,
     return_dict = True,
-    reasoning_effort = "low",
+    reasoning_effort = "none", # Same as in the training data
 ).to("cuda")
 
 from transformers import TextStreamer
 _ = model.generate(
     **inputs,
-    max_new_tokens = 128, # Thinking tokens count too; the first call also compiles
+    max_new_tokens = 128, # The first call also compiles
     temperature = 1.0,  # Inkling's generation_config
     streamer = TextStreamer(tokenizer, skip_prompt = True),
 )
@@ -367,13 +372,13 @@ inputs = tokenizer.apply_chat_template(
     return_tensors = "pt",
     tokenize = True,
     return_dict = True,
-    reasoning_effort = "low",
+    reasoning_effort = "none", # Same as in the training data
 ).to("cuda")
 
 from transformers import TextStreamer
 _ = model.generate(
     **inputs,
-    max_new_tokens = 128, # Thinking tokens count too; the first call also compiles
+    max_new_tokens = 128, # The first call also compiles
     temperature = 1.0,  # Inkling's generation_config
     streamer = TextStreamer(tokenizer, skip_prompt = True),
 )
@@ -432,7 +437,7 @@ if False: # Change to True to run the GGUF in llama.cpp
     llama_cpp = os.environ.get("UNSLOTH_LLAMA_CPP_PATH", os.path.expanduser("~/.unsloth/llama.cpp"))
     prompt = tokenizer.apply_chat_template(
         [{"role": "user", "content": "Continue the fibonacci sequence: 1, 1, 2, 3, 5, 8,"}],
-        add_generation_prompt = True, tokenize = False, reasoning_effort = "low",
+        add_generation_prompt = True, tokenize = False, reasoning_effort = "none",
     )
     run = subprocess.run(
         [os.path.join(llama_cpp, "llama-completion"), "-m", gguf_file, "-p", prompt,

@@ -129,6 +129,10 @@ dataset = standardize_sharegpt(dataset)
 
 # The GGUF carries Qwen4's own chat template, so we apply it directly. It renders ChatML:
 # `<|im_start|>role\n ... <|im_end|>`.
+# 
+# The answers in this dataset have no reasoning, so we set `enable_thinking = False`, as in the inference cell below.
+# Without it, the system message of every row asks for "high" reasoning effort, which the answers do not show. Leave it out
+# if your data has a `reasoning_content` for each answer.
 
 # In[ ]:
 
@@ -136,7 +140,10 @@ dataset = standardize_sharegpt(dataset)
 def formatting_prompts_func(examples):
     convos = examples["conversations"]
     texts = [
-        tokenizer.apply_chat_template(convo, tokenize = False, add_generation_prompt = False)
+        tokenizer.apply_chat_template(
+            convo, tokenize = False, add_generation_prompt = False,
+            enable_thinking = False, # These answers have no reasoning
+        )
         for convo in convos
     ]
     return { "text" : texts, }
