@@ -42,7 +42,7 @@
 # # Disable expandable segments for PyTorch memory allocator on Intel XPU to enable multi-device workload
 # get_ipython().run_line_magic('env', 'PYTORCH_ALLOC_CONF=expandable_segments:False')
 # 
-# get_ipython().system('uv pip install -qqq sentencepiece protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer "transformers==4.57.6"')
+# get_ipython().system('uv pip install -qqq "sentencepiece<0.2.3" protobuf "datasets==4.3.0" "huggingface_hub>=0.34.0" hf_transfer "transformers==4.57.6"')
 # get_ipython().system('uv pip install -qqq --no-deps accelerate peft "trl==0.22.2"')
 # 
 # get_ipython().system('uv pip uninstall -qqq triton')

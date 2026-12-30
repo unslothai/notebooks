@@ -22,7 +22,7 @@
 # 
 # 
 # get_ipython().system('uv pip install --system -qqq --upgrade --force-reinstall --no-deps git+https://github.com/unslothai/unsloth.git@main git+https://github.com/unslothai/unsloth-zoo.git')
-# get_ipython().system('uv pip install --system -qqq sentencepiece protobuf "datasets==4.3.0" hf_transfer "huggingface_hub>=1.5.0,<2.0" "safetensors>=0.8.0"')
+# get_ipython().system('uv pip install --system -qqq "sentencepiece<0.2.3" protobuf "datasets==4.3.0" hf_transfer "huggingface_hub>=1.5.0,<2.0" "safetensors>=0.8.0"')
 # get_ipython().system('uv pip install --system -qqq --no-deps accelerate peft "trl==0.22.2" "transformers==5.15.0"')
 # get_ipython().system('uv pip install --system -qqq --no-build-isolation git+https://github.com/Dao-AILab/causal-conv1d.git@main git+https://github.com/state-spaces/mamba.git@main')
 
