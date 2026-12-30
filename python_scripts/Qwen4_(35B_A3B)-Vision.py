@@ -273,8 +273,6 @@ print(f"Peak host RAM = {peak_ram} GB of {total_ram} GB.")
 print(f"Disk used = {round(shutil.disk_usage('/').used / 1024**3, 3)} GB.")
 
 
-# <!-- MEASURED: filled in from the L4 run -->
-
 # <a name="Inference"></a>
 # ### Inference
 # Let's run the model again on the same image, now with the trained adapters:
