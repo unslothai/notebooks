@@ -125,6 +125,10 @@ dataset[100]["conversations"]
 
 
 # Qwen3.8-Flash-Next ships its own chat template, so we apply the tokenizer's template directly.
+# 
+# The answers in this dataset have no reasoning, so we set `enable_thinking = False`. Without it, the system message of
+# every row asks the model to "think carefully" at `xhigh` effort, and the answers would teach it to do that with an empty
+# think block. Leave it out if your data has a `reasoning_content` for each answer.
 
 # In[ ]:
 
@@ -134,6 +138,7 @@ def formatting_prompts_func(examples):
     texts = [
         tokenizer.apply_chat_template(
             convo, tokenize = False, add_generation_prompt = False,
+            enable_thinking = False, # These answers have no reasoning
         )
         for convo in convos
     ]
@@ -259,14 +264,14 @@ inputs = tokenizer.apply_chat_template(
     return_tensors = "pt",
     tokenize = True,
     return_dict = True,
-    reasoning_effort = "low", # low, medium or xhigh (the default)
+    enable_thinking = False, # Same as in the training data. To think: reasoning_effort = "low", "medium" or "xhigh"
 ).to("cuda")
 
 from transformers import TextStreamer
 _ = model.generate(
     **inputs,
-    max_new_tokens = 256, # Thinking tokens count too
-    temperature = 1.0, top_p = 0.95, top_k = 20, # Recommended for thinking mode
+    max_new_tokens = 256,
+    temperature = 0.7, top_p = 0.8, top_k = 20, # For thinking use temperature = 1.0, top_p = 0.95
     streamer = TextStreamer(tokenizer, skip_prompt = True),
 )
 

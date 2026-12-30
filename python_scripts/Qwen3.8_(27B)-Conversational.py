@@ -162,6 +162,11 @@ dataset[100]["conversations"]
 # Qwen3.8 ships its own chat template, so we apply the tokenizer's template directly
 # rather than calling `get_chat_template`. It renders ChatML: `<|im_start|>role\n ...
 # <|im_end|>`, with a `<think>` block opening every assistant turn.
+# 
+# The answers in this dataset have no reasoning, so we set `enable_thinking = False`.
+# Without it, the system message of every row asks the model to "think carefully" at
+# `xhigh` effort, and the answers would teach it to do that with an empty think block.
+# Leave it out if your data has a `reasoning_content` for each answer.
 
 # In[ ]:
 
@@ -171,6 +176,7 @@ def formatting_prompts_func(examples):
     texts = [
         tokenizer.apply_chat_template(
             convo, tokenize = False, add_generation_prompt = False,
+            enable_thinking = False, # These answers have no reasoning
         )
         for convo in convos
     ]
@@ -194,6 +200,9 @@ dataset[100]["text"]
 # setting on every prompt. Pass `reasoning_effort` to `apply_chat_template` to change it;
 # the accepted values are `xhigh`, `medium` and `low`, and anything else raises from
 # inside the template. `high` is accepted as an alias and resolves to `xhigh`.
+# 
+# `enable_thinking = False` leaves out both the instruction and the thinking. We trained that
+# way above, so the inference cells below use it as well.
 # 
 # Reasoning tokens count against `max_new_tokens`, so a run that hits the ceiling
 # mid-thought returns an empty answer, which looks exactly like a wrong one. Raise
@@ -352,7 +361,7 @@ inputs = tokenizer.apply_chat_template(
     return_tensors = "pt",
     tokenize = True,
     return_dict = True,
-    reasoning_effort = "low",
+    enable_thinking = False, # Same as in the training data
 ).to("cuda")
 
 from transformers import TextStreamer
@@ -403,7 +412,7 @@ inputs = tokenizer.apply_chat_template(
     return_tensors = "pt",
     tokenize = True,
     return_dict = True,
-    reasoning_effort = "low",
+    enable_thinking = False, # Same as in the training data
 ).to("cuda")
 
 from transformers import TextStreamer
