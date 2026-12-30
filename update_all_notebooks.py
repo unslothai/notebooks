@@ -1823,6 +1823,8 @@ KAGGLE_SKIP_NOTEBOOKS = [
     "Qwen4_(35B_A3B)-Conversational_NF4.ipynb",
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb",
     "Qwen4_(35B_A3B)-Conversational_BF16.ipynb",
+    # Vision is measured on an L4 (24 GB) only; the Kaggle two-T4 layout is untested for it.
+    "Qwen4_(35B_A3B)-Vision.ipynb",
 ]
 
 # Notebooks that live ONLY under nb/ (not original_template/) but for which we
@@ -1908,6 +1910,7 @@ README_COLAB_TIER_LABELS = {
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "L4",
     "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "G4",
     "Qwen4_(35B_A3B)-Conversational_bnb_4bit.ipynb": "T4 High-RAM",
+    "Qwen4_(35B_A3B)-Vision.ipynb": "L4",
 }
 
 # Per-notebook overrides for the Type column, keyed by the prefix-stripped
@@ -1957,6 +1960,7 @@ README_TYPE_OVERRIDES = {
     "Qwen4_(35B_A3B)-Conversational_FP8.ipynb": "Conversational (FP8)",
     "Qwen4_(35B_A3B)-Conversational_BF16.ipynb": "Conversational (BF16)",
     "Qwen4_(35B_A3B)-Conversational_bnb_4bit.ipynb": "Conversational (bnb 4-bit)",
+    "Qwen4_(35B_A3B)-Vision.ipynb": "Vision (bnb 4-bit)",
 }
 
 # Per-notebook (Model, Type) overrides that apply ONLY to the AMD Notebooks
