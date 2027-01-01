@@ -235,12 +235,7 @@ trainer = SFTTrainer(
 
 from unsloth.chat_templates import train_on_responses_only
 
-gpt_oss_kwargs = dict(instruction_part = "<|start|>user<|message|>", response_part = "<|start|>assistant<|channel|>final<|message|>")
-
-trainer = train_on_responses_only(
-    trainer,
-    **gpt_oss_kwargs,
-)
+trainer = train_on_responses_only(trainer)
 
 
 # Let's verify masking the instruction part is done! Let's print the 100th row again.
@@ -251,7 +246,7 @@ trainer = train_on_responses_only(
 tokenizer.decode(trainer.train_dataset[100]["input_ids"])
 
 
-# Now let's print the masked out example - you should see only the answer is present:
+# Now let's print the masked out example - you should see only the reasoning and the answer:
 
 # In[ ]:
 
